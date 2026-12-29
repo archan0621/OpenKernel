@@ -54,8 +54,16 @@ extern "C" fn arm_main(dtb: usize, mode: u32, el: u64) -> ! {
     crate::check_pages();
     crate::paging::vmm_init();
     write("MMU OK\n");
-    crate::vm::check_mapping(0);
+    crate::traps::install();
+    if mode == 3 {
+        // SAFETY: terminal synchronous exception probe with vectors installed.
+        unsafe {
+            asm!("brk #42", options(noreturn));
+        }
+    }
+    crate::vm::check_mapping(u32::from(mode == 4));
     crate::check_heap();
+    crate::traps::timer_test();
     loop {
         halt();
     }

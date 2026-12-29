@@ -25,6 +25,10 @@ test: unit
 	python3 tests/qemu.py build/arm64/test/kernel.bin arm
 	$(MAKE) BUILD_DIR=build/arm64/panic MODE=2
 	python3 tests/qemu.py build/arm64/panic/kernel.bin arm-panic
+	$(MAKE) BUILD_DIR=build/arm64/fault MODE=3
+	python3 tests/qemu.py build/arm64/fault/kernel.bin arm-fault
+	$(MAKE) BUILD_DIR=build/arm64/page MODE=4
+	python3 tests/qemu.py build/arm64/page/kernel.bin arm-page
 else ifeq ($(ARCH)-$(PLATFORM),x86-pc)
 NASM = nasm
 LD = x86_64-elf-ld
