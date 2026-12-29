@@ -14,12 +14,12 @@ def baseline(trace):
     if not stats or min(map(int, stats.groups())) <= 0:
         return "timer, switch, wake, idle and both channel wait paths"
     demo = demo.replace(stats[0], "").replace("FIFO 40 OK", "")
-    if "Task return OK" not in demo or demo.count("Reaped OK") < 3 or "Preempt OK" not in demo:
+    if "Task return OK" not in demo or "REAPED count=3\n" not in demo or "Preempt OK" not in demo:
         return "task return and cleanup"
-    if "." not in demo.rsplit("Reaped OK", 1)[1]:
+    if "." not in demo.rsplit("Preempt OK", 1)[1]:
         return "heartbeat after idle"
-    demo = demo.replace("Task return OK", "").replace("Reaped OK", "").replace("Preempt OK", "")
-    for marker in ("Immediate handoff OK", "Boot map OK", "Page balance OK", "Allocated 3 pages", "Freed 3 pages", "Physical address lookup successful",
+    demo = demo.replace("Task return OK", "").replace("REAPED count=3", "").replace("Preempt OK", "")
+    for marker in ("Reclaim 32 OK before=0 after=0", "Immediate handoff OK", "Boot map OK", "Page balance OK", "Allocated 3 pages", "Freed 3 pages", "Physical address lookup successful",
                    "Successfully unmapped page", "Box release OK", "Allocated 8192 bytes", "Heap reuse OK",
                    "Double free correctly detected", "Queue OK"):
         if marker not in boot:

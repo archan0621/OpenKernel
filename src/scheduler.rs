@@ -61,6 +61,7 @@ struct Scheduler {
     switches: u64,
     wakes: u64,
     idles: u64,
+    reaped: u64,
 }
 static mut S: Scheduler = Scheduler {
     ready: Queue::new(),
@@ -72,6 +73,7 @@ static mut S: Scheduler = Scheduler {
     switches: 0,
     wakes: 0,
     idles: 0,
+    reaped: 0,
 };
 
 fn with<R>(f: impl FnOnce(&mut Scheduler) -> R) -> R {
@@ -90,6 +92,7 @@ pub fn begin_measurement() {
         s.switches = 0;
         s.wakes = 0;
         s.idles = 0;
+        s.reaped = 0;
     });
 }
 pub fn counters() -> (u32, u64, u64, u64) {
@@ -105,9 +108,16 @@ pub fn scheduler_add_task(t: *mut Task) {
         s.ready.push(t);
     });
 }
-pub fn scheduler_reap_terminated_tasks() {
-    while let Some(t) = with(|s| s.dead.pop()) {
+pub fn reaped() -> u64 {
+    with(|s| s.reaped)
+}
+
+pub fn reap_previous() {
+    // A switch can retire at most one task. The next trap (or idle
+    // continuation) runs on another stack, after IRET/ERET has completed.
+    if let Some(t) = with(|s| s.dead.pop()) {
         task_destroy(t);
+        with(|s| s.reaped += 1);
     }
 }
 
@@ -149,6 +159,7 @@ pub fn scheduler_sleep_current_task(ticks: u32) {
 }
 
 pub fn schedule(frame: usize, tick: Option<u32>) -> usize {
+    reap_previous();
     // SAFETY: both entry paths mask IRQs. No task is freed during switching;
     // the returned context belongs to a live task or the static idle task.
     with(|s| unsafe {
@@ -179,7 +190,10 @@ pub fn schedule(frame: usize, tick: Option<u32>) -> usize {
                 (*old).state = State::Ready;
                 s.ready.push(old);
             }
-            State::Dead => s.dead.push(old),
+            State::Dead => {
+                assert!(s.dead.head.is_null() && old != idle);
+                s.dead.push(old);
+            }
             _ => {}
         }
         let next = s.ready.pop().unwrap_or(idle);

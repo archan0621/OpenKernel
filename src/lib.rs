@@ -119,7 +119,7 @@ fn run(mode: u32) -> ! {
     scheduler::scheduler_init();
     demo::demo_start(mode);
     loop {
-        scheduler::scheduler_reap_terminated_tasks();
+        scheduler::reap_previous();
         platform::cpu_idle();
     }
 }

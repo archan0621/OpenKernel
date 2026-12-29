@@ -9,6 +9,71 @@ use core::fmt::Write;
 
 static REQUEST: Channel = Channel::new();
 
+fn reclamation_stress() {
+    use crate::heap::kmalloc_used_bytes;
+    use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
+    static FINISHED: AtomicU32 = AtomicU32::new(0);
+    static HEART: AtomicU32 = AtomicU32::new(0);
+    static STOP: AtomicU32 = AtomicU32::new(0);
+    fn busy() {
+        let guard = [0x55aa55aa_u32; 32];
+        while STOP.load(SeqCst) == 0 {
+            HEART.fetch_add(1, SeqCst);
+            core::hint::spin_loop();
+        }
+        assert_eq!(core::hint::black_box(&guard), &[0x55aa55aa; 32]);
+    }
+    fn short() {
+        assert!(FINISHED.fetch_add(1, SeqCst) < 32);
+    }
+    fn controller() {
+        let idle = counters().3;
+        let live = kmalloc_used_bytes();
+        let mut peak = live;
+        let mut previous = 0;
+        for batch in 1..=4 {
+            for _ in 0..8 {
+                let t = create(b"short", short, 1, STACK);
+                if t.is_null() {
+                    let _ = writeln!(
+                        Output,
+                        "Reclaim allocation failed finished={} used={}",
+                        FINISHED.load(SeqCst),
+                        kmalloc_used_bytes()
+                    );
+                    panic!("retained stacks");
+                }
+                scheduler_add_task(t);
+            }
+            peak = peak.max(kmalloc_used_bytes());
+            while FINISHED.load(SeqCst) < batch * 8 || HEART.load(SeqCst) == previous {
+                task_yield();
+            }
+            previous = HEART.load(SeqCst);
+            assert_eq!(idle, counters().3);
+        }
+        task_yield();
+        assert_eq!(idle, counters().3);
+        assert_eq!(kmalloc_used_bytes(), live);
+        let _ = writeln!(Output, "Reclaim live={live} peak={peak} idle_delta=0");
+        STOP.store(1, SeqCst);
+    }
+    let before = kmalloc_used_bytes();
+    for entry in [controller as Entry, busy] {
+        scheduler_add_task(create(b"load", entry, 1, STACK));
+    }
+    crate::traps::switch();
+    reap_previous();
+    assert_eq!(reaped(), 34);
+    assert_eq!(FINISHED.load(SeqCst), 32);
+    assert_eq!(kmalloc_used_bytes(), before);
+    let _ = writeln!(
+        Output,
+        "Reclaim 32 OK before={before} after={}",
+        kmalloc_used_bytes()
+    );
+}
+
 fn stress() {
     use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
     static DONE: AtomicU32 = AtomicU32::new(0);
@@ -44,7 +109,7 @@ fn stress() {
     assert!(crate::time::elapsed() - start < 2560);
     let switches = counters().1;
     assert!(switches >= 512);
-    scheduler_reap_terminated_tasks();
+    reap_previous();
     assert_eq!(crate::heap::kmalloc_used_bytes(), before);
     let _ = writeln!(
         Output,
@@ -83,6 +148,7 @@ fn consume(label: char) {
         assert_eq!(m.value, sequence);
         if sequence == 40 {
             platform::critical(|| {
+                let _ = writeln!(Output, "\nREAPED count={}", reaped());
                 let (ticks, switches, wakes, idles) = counters();
                 let [send, recv] = REQUEST.wake_counts();
                 let _ = writeln!(
@@ -115,6 +181,8 @@ pub fn demo_start(test: u32) {
     check();
     if test != 0 {
         stress();
+        begin_measurement();
+        reclamation_stress();
     }
     begin_measurement();
     for (label, func) in [

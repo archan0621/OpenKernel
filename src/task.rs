@@ -147,7 +147,6 @@ pub fn task_destroy(t: *mut Task) {
         assert!(kfree((*t).stack));
         assert!(kfree(t.cast()));
     }
-    write("Reaped OK\n");
 }
 
 pub fn task_sleep_ticks(n: u32) {
