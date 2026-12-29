@@ -12,8 +12,10 @@ mod platform;
 mod scheduler;
 #[cfg(target_arch = "x86")]
 mod task;
-#[cfg(target_arch = "x86")]
 pub mod time;
+#[cfg(target_arch = "aarch64")]
+#[path = "arch/arm64/traps.rs"]
+mod traps;
 
 pub mod boot;
 #[cfg(target_arch = "x86")]
