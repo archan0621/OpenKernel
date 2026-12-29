@@ -48,7 +48,11 @@ mod hw {
         unsafe {
             ((HPET + 0x10) as *mut u32).write_volatile(config | 1);
         }
-        (read(0x10) & 3 == 1).then_some((hz, 64))
+        if read(0x10) & 3 != 1 {
+            return None;
+        }
+        let initial = counter();
+        (0..64).any(|_| counter() != initial).then_some((hz, 64))
     }
     pub fn counter() -> u64 {
         // UC loads are ordered. Retry only on a torn low-word rollover.

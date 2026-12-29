@@ -8,20 +8,20 @@ use std::{
 
 fn verify<const P: u8>(e: &Epoch, c: &[u64]) -> u64 {
     let [sample, expected, start, ns, absolute, relative]: [u64; 6] = c.try_into().unwrap();
-    let at = |d| e.sample(e.origin.wrapping_add(d)).unwrap();
+    let at = |d| e.sample(e.origin().wrapping_add(d)).unwrap();
     assert_eq!(at(sample).timestamp::<P>().0, expected);
     let mut corrections = 0;
     for (target, first) in [
         (e.absolute::<P>(MonotonicNs(ns)), absolute),
         (at(start).after::<P>(Duration::from_nanos(ns)), relative),
     ] {
-        if first > e.limit {
+        if first > e.limit() {
             assert!(target.is_none());
             continue;
         }
         let deadline = target.unwrap();
         for d in [first.saturating_sub(1), first, first + 1, sample] {
-            if d <= e.limit {
+            if d <= e.limit() {
                 let (due, fix) = deadline.check(at(d)).unwrap();
                 assert_eq!(due, d >= first, "path={P} at={d} first={first}");
                 corrections += u64::from(fix);
@@ -38,10 +38,10 @@ fn main() {
     let e = Epoch::new(hz, u64::MAX - 7, bits).unwrap();
     assert!(Epoch::new(0, 0, bits).is_none());
     assert!(Epoch::new(u64::MAX, 0, bits).is_none());
-    let origin = e.sample(e.origin).unwrap();
+    let origin = e.sample(e.origin()).unwrap();
     assert!(origin.after::<C>(Duration::MAX).is_none());
-    assert!(e.sample(e.origin.wrapping_add(1 << (bits - 1))).is_none());
-    assert!(e.sample(e.origin.wrapping_add(e.limit + 1)).is_none());
+    assert!(e.sample(e.origin().wrapping_add(1 << (bits - 1))).is_none());
+    assert!(e.sample(e.origin().wrapping_add(e.limit() + 1)).is_none());
     let other = Epoch::new(hz, 0, bits).unwrap();
     assert!(
         origin
@@ -68,7 +68,10 @@ fn main() {
         .unwrap_or_else(|_| panic!("seed={} hz={hz} case={i} operands={line}", args[3]));
         previous = c[1];
         corrections += result;
-        let approx = e.sample(e.origin.wrapping_add(c[0])).unwrap().approx();
+        let approx = e
+            .sample(e.origin().wrapping_add(c[0]))
+            .unwrap()
+            .uncorrected();
         max_error = max_error.max(previous - approx);
         assert!(max_error <= 1);
     }

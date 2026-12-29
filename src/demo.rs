@@ -106,12 +106,14 @@ fn stress() {
     static PONG: Channel = Channel::new();
     fn requester() {
         for value in 1..=256 {
+            let before = crate::clock::now().unwrap();
             PING.send(Message {
                 value,
                 ..Message::default()
             });
             assert_eq!(PONG.recv().0.value, value);
             task_yield();
+            assert!(crate::clock::now().unwrap() >= before);
         }
         DONE.fetch_add(1, Relaxed);
     }

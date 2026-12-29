@@ -110,7 +110,7 @@ fn batch<const P: u8>(e: &Epoch, samples: &[u64; 64], job: Job) -> (u64, u64, u6
         }
     }
     black_box((sum, fixes));
-    let elapsed = platform::counter().wrapping_sub(before) & (u64::MAX >> (64 - e.bits));
+    let elapsed = platform::counter().wrapping_sub(before) & (u64::MAX >> (64 - e.bits()));
     (elapsed, time::ticks() - irq, sum, fixes)
 }
 

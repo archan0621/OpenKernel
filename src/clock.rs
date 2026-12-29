@@ -14,12 +14,11 @@ pub struct CounterInstant<'a> {
 }
 
 pub struct Epoch {
-    pub hz: u64,
-    pub origin: u64,
-    pub bits: u32,
+    hz: u64,
+    origin: u64,
+    bits: u32,
     mask: u64,
-    pub limit: u64,
-    #[cfg(any(test, feature = "clock-compare"))]
+    limit: u64,
     mult: u128,
 }
 
@@ -36,9 +35,20 @@ impl Epoch {
             bits,
             mask,
             limit,
-            #[cfg(any(test, feature = "clock-compare"))]
             mult: (N << 64) / u128::from(hz),
         })
+    }
+    pub fn hz(&self) -> u64 {
+        self.hz
+    }
+    pub fn origin(&self) -> u64 {
+        self.origin
+    }
+    pub fn bits(&self) -> u32 {
+        self.bits
+    }
+    pub fn limit(&self) -> u64 {
+        self.limit
     }
     pub fn sample(&self, raw: u64) -> Option<CounterInstant<'_>> {
         let d = raw.wrapping_sub(self.origin) & self.mask;
@@ -56,8 +66,17 @@ impl Epoch {
     }
 }
 impl CounterInstant<'_> {
+    fn approx(self) -> u64 {
+        // The epoch limit keeps the Q64 product below 2^128.
+        ((self.epoch.mult * u128::from(self.delta.0)) >> 64) as u64
+    }
     pub fn ns(self) -> MonotonicNs {
-        self.epoch.exact(self.delta)
+        // Truncation loses < 1/2 ns before flooring. Test the next
+        // integer by cross multiplication to return the exact floor.
+        let lo = self.approx();
+        let adjust =
+            (u128::from(lo) + 1) * u128::from(self.epoch.hz) <= u128::from(self.delta.0) * N;
+        MonotonicNs(lo + u64::from(adjust))
     }
 }
 
@@ -72,22 +91,15 @@ pub mod experiment {
         threshold: u64,
     }
     impl<'a> CounterInstant<'a> {
-        pub fn counts(self) -> u64 {
-            self.delta.0
-        }
-        pub fn approx(self) -> u64 {
-            // floor multiplier loses < 1/2 ns for d < 2^63. The
-            // supported horizon also bounds the Q64 product below 2^128.
-            ((self.epoch.mult * u128::from(self.delta.0)) >> 64) as u64
+        pub fn uncorrected(self) -> u64 {
+            self.approx()
         }
         pub fn timestamp<const PATH: u8>(self) -> MonotonicNs {
-            if PATH != B {
-                return self.ns();
+            if PATH == B {
+                self.ns()
+            } else {
+                self.epoch.exact(self.delta)
             }
-            let lo = self.approx();
-            let adjust =
-                (u128::from(lo) + 1) * u128::from(self.epoch.hz) <= u128::from(self.delta.0) * N;
-            MonotonicNs(lo + u64::from(adjust))
         }
         pub fn after<const PATH: u8>(self, delay: Duration) -> Option<Deadline<'a, PATH>> {
             let ns = u64::try_from(delay.as_nanos()).ok()?;
@@ -136,7 +148,7 @@ pub mod experiment {
                     return Some((false, false));
                 }
             }
-            Some((elapsed.ns().0 >= self.threshold, PATH == B))
+            Some((elapsed.timestamp::<A>().0 >= self.threshold, PATH == B))
         }
     }
 }

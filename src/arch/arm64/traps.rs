@@ -86,7 +86,7 @@ fn put(addr: usize, value: u32) {
     }
 }
 fn arm_timer() {
-    let interval = crate::clock::domain().unwrap().hz / 100;
+    let interval = crate::clock::domain().unwrap().hz() / 100;
     // SAFETY: QEMU exposes EL1 physical timer PPI 30. Rearm before EOI.
     unsafe {
         asm!("msr cntp_tval_el0,{}","mov x9,#1","msr cntp_ctl_el0,x9","isb",in(reg)interval,out("x9")_);
