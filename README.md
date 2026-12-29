@@ -72,8 +72,9 @@ bounded by the fixed 256-entry heap. No serial output occurs in the reaper.
 
 The i386 path restores IF via IRET; EL1 restores DAIF via SPSR and ERET.
 Local mask restoration is per suspended stack. Timer IRQs alone advance
-the clock. Elapsed time counts delivered events in 10 ms units and cannot
-compensate for missed or delayed interrupts. Zero ticks yields; positive
+the scheduler tick. The diagnostic IRQ control counts events in 10 ms
+units, not elapsed time. See [monotonic time](CLOCK.md) for the independent
+hardware clock and `make clock-compare` experiment. Zero ticks yields; positive
 sleeps are limited to 2,147,483,647 ticks for signed modular comparisons.
 The sleep queue is still scanned on each tick.
 
