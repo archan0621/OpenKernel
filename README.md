@@ -15,6 +15,12 @@ identity map the DTB RAM bank with 2 MiB normal blocks. Device blocks
 at 0x08000000 and 0x09000000 are execute-never. The scratch window at
 0x60000000 uses individual pages and explicit TLB invalidation.
 
+GICv2 delivers physical timer PPI 30. The first five events validate
+idle wake before scheduling begins. IRQ entry saves x0-x30, ELR and
+SPSR on the interrupted stack; the scheduler returns a 16-byte aligned
+frame to restore via ERET. The soft-float target forbids FP/SIMD use;
+those registers are not saved. No tasks may use them in inline assembly.
+
 ## Migration baseline
 
 The i386 directory is permanent. Its 4 KiB child tables are owned by
