@@ -27,7 +27,6 @@ IDT_FLUSH_SRC = src/arch/x86/idt_flush.asm
 ISR_SRC = src/arch/x86/isr.asm
 IRQ_SRC = src/arch/x86/irq.asm
 MMAP_SRC = src/mem/mmap.c
-PMM_SRC = src/mem/pmm.c
 VMM_SRC = src/mem/vmm.c
 VMM_FLUSH_SRC = src/arch/x86/vmm_flush.asm
 KMALLOC_SRC = src/mem/kmalloc.c
@@ -45,7 +44,6 @@ IDT_FLUSH_OBJ = $(BUILD_DIR)/idt_flush.o
 ISR_OBJ = $(BUILD_DIR)/isr.o
 IRQ_OBJ = $(BUILD_DIR)/irq.o
 MMAP_OBJ = $(BUILD_DIR)/mmap.o
-PMM_OBJ = $(BUILD_DIR)/pmm.o
 VMM_OBJ = $(BUILD_DIR)/vmm.o
 VMM_FLUSH_OBJ = $(BUILD_DIR)/vmm_flush.o
 KMALLOC_OBJ = $(BUILD_DIR)/kmalloc.o
@@ -55,7 +53,7 @@ CHANNEL_OBJ = $(BUILD_DIR)/channel.o
 CONTEXT_SWITCH_OBJ = $(BUILD_DIR)/context_switch.o
 
 # All object files
-OBJS = $(BOOT_OBJ) $(KERNEL_OBJ) $(FONT_OBJ) $(GDT_FLUSH_OBJ) $(IDT_FLUSH_OBJ) $(ISR_OBJ) $(IRQ_OBJ) $(MMAP_OBJ) $(PMM_OBJ) $(VMM_OBJ) $(VMM_FLUSH_OBJ) $(KMALLOC_OBJ) $(TASK_OBJ) $(SCHEDULER_OBJ) $(CHANNEL_OBJ) $(CONTEXT_SWITCH_OBJ)
+OBJS = $(BOOT_OBJ) $(KERNEL_OBJ) $(FONT_OBJ) $(GDT_FLUSH_OBJ) $(IDT_FLUSH_OBJ) $(ISR_OBJ) $(IRQ_OBJ) $(MMAP_OBJ) $(VMM_OBJ) $(VMM_FLUSH_OBJ) $(KMALLOC_OBJ) $(TASK_OBJ) $(SCHEDULER_OBJ) $(CHANNEL_OBJ) $(CONTEXT_SWITCH_OBJ)
 
 # Output files
 KERNEL_ELF = $(BUILD_DIR)/kernel.elf
@@ -166,12 +164,6 @@ $(MMAP_OBJ): $(MMAP_SRC)
 	@mkdir -p $(BUILD_DIR)
 	@echo "Compiling MMAP..."
 	$(CC) $(CFLAGS) -c $(MMAP_SRC) -o $(MMAP_OBJ)
-
-# Compile PMM
-$(PMM_OBJ): $(PMM_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling PMM..."
-	$(CC) $(CFLAGS) -c $(PMM_SRC) -o $(PMM_OBJ)
 
 # Compile VMM
 $(VMM_OBJ): $(VMM_SRC)

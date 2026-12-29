@@ -8,7 +8,7 @@ from pathlib import Path
 
 def baseline(trace):
     boot, _, demo = trace.partition("DEMO\n")
-    for marker in ("Boot map OK", "Allocated 3 pages", "Freed 3 pages", "Physical address lookup successful",
+    for marker in ("Boot map OK", "Page balance OK", "Allocated 3 pages", "Freed 3 pages", "Physical address lookup successful",
                    "Successfully unmapped page", "Allocated 8192 bytes", "Heap reuse OK",
                    "Double free correctly detected", "Queue OK"):
         if marker not in boot:

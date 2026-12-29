@@ -3,6 +3,7 @@
 pub mod boot;
 #[path = "arch/x86/multiboot.rs"]
 mod multiboot;
+pub mod pages;
 
 static mut BOOT: Option<boot::BootInfo> = None;
 
