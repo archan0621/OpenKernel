@@ -96,8 +96,7 @@ mod runtime {
         with(|h| h.take(n, a)).unwrap_or(0) as *mut u8
     }
 
-    #[unsafe(no_mangle)]
-    pub extern "C" fn kmalloc_init() {
+    pub fn kmalloc_init() {
         let start = pmm_alloc_pages(64).addr();
         assert_ne!(start, 0);
         with(|h| {
@@ -114,25 +113,14 @@ mod runtime {
         assert_eq!(kmalloc_used_bytes(), 0);
         write("Box release OK\n");
     }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn kmalloc(n: usize) -> *mut u8 {
+    pub fn kmalloc(n: usize) -> *mut u8 {
         allocate(n, 16)
     }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn kfree(ptr: *mut u8) -> bool {
+    pub fn kfree(ptr: *mut u8) -> bool {
         with(|h| h.release(ptr.addr()))
     }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn kmalloc_used_bytes() -> usize {
+    pub fn kmalloc_used_bytes() -> usize {
         with(|h| h.used())
-    }
-    #[unsafe(no_mangle)]
-    extern "C" fn kmalloc_total_bytes() -> usize {
-        with(|h| h.arena.end - h.arena.start)
-    }
-    #[unsafe(no_mangle)]
-    extern "C" fn kmalloc_free_bytes() -> usize {
-        with(|h| h.arena.end - h.arena.start - h.used())
     }
 }
 #[cfg(not(test))]

@@ -41,8 +41,7 @@ mod hw {
         out(0x40, divisor as u8);
         out(0x40, (divisor >> 8) as u8);
     }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn pc_timer_event() -> u32 {
+    pub fn pc_timer_event() -> u32 {
         out(0x20, 0x20);
         let tick = crate::time::tick();
         if tick == 1 {
@@ -50,8 +49,7 @@ mod hw {
         }
         tick as u32
     }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn cpu_idle() {
+    pub fn cpu_idle() {
         // SAFETY: IF is enabled by contract on return. STI defers IRQs
         // through HLT so a pending event cannot slip between them.
         unsafe {
@@ -113,14 +111,11 @@ mod hw {
     }
 
     pub fn draw(x: usize, y: usize, b: u8) {
-        unsafe extern "C" {
-            static font8x16: [[u8; 16]; 128];
-        }
         // SAFETY: console limits coordinates to 80x25; boot owns the mapped
         // display, layout checks the byte stride and last address.
         unsafe {
             if let Some((base, pitch)) = DISPLAY {
-                for (row, bits) in font8x16[usize::from(b & 127)].iter().enumerate() {
+                for (row, bits) in crate::font::FONT[usize::from(b & 127)].iter().enumerate() {
                     let line = base + (16 * y + row) * pitch + x * 32;
                     for col in 0..8 {
                         ((line + 4 * col) as *mut u32).write_volatile(

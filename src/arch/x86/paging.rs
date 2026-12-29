@@ -5,11 +5,6 @@ pub const TEST: Virt = Virt(0xc0000000);
 struct Directory([usize; 1024]);
 static mut ROOT: Directory = Directory([0; 1024]);
 
-#[unsafe(no_mangle)]
-extern "C" fn vmm_get_current_page_dir() -> *const Directory {
-    &raw const ROOT
-}
-
 fn entry(va: Virt, create: bool) -> Option<*mut usize> {
     // SAFETY: boot-only access to the permanent directory. All child frames
     // come from the low identity window. Publish only initialized tables.
@@ -81,8 +76,7 @@ pub fn unmap(va: Virt) -> bool {
     true
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn vmm_init() {
+pub fn vmm_init() {
     for addr in (PAGE..128 * 1024 * 1024).step_by(PAGE) {
         assert!(map(Virt(addr), Phys(addr as u64)));
     }

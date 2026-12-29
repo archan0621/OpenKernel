@@ -10,10 +10,21 @@ mapped. Only the boot CPU edits mappings before enabling interrupts.
 The Rust boot record owns up to 128 copied physical ranges (reserved
 ranges take precedence), including low memory through the kernel end,
 the 64 KiB boot stack below 9 MiB and the GRUB buffer. Only the boot
-CPU writes it. Legacy C readers still receive the original pointer.
+CPU writes it. No C objects are linked. The original 128 glyphs are
+stored as Rust data. The heap now counts 8,264 payload bytes for the
+same requests, excluding padding. The PMM counts only eligible frames;
+page zero is deliberately absent instead of a failed identity map.
+
+Unsafe boundaries: NASM enters with DF clear, IRQs masked and ESP
+aligned before calls. Interrupt stubs save segment and general registers
+and normalize error codes into a 68-byte ring-zero frame. Rust returns
+a live frame pointer for IRET. Task stacks are 16 KiB and only idle
+reaps detached tasks. The single CPU masks IRQs while accessing queues,
+allocator metadata and console state. Page table and device writes use
+volatile pointers. No SIMD context or userspace is supported.
 
 Install rustup and run `make`. The pinned nightly enables Cargo
-`-Zbuild-std=core` with compiler memory routines for the custom i386
+`-Zbuild-std=core,alloc` with compiler memory routines for the custom i386
 soft-float target. No libc or unwinder is linked. The entry stub aligns
 ESP to 16 before cdecl calls. The test also boots a panic probe.
 
@@ -78,7 +89,7 @@ make run
 현재 빌드는 다음 도구를 기대합니다.
 
 - `nasm`
-- `x86_64-elf-gcc`
+- `rustup` and Python 3
 - `x86_64-elf-ld`
 - `i686-elf-grub-mkrescue`
 - `qemu-system-i386`

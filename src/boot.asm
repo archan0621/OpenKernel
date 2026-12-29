@@ -28,7 +28,8 @@ _start:
     ; 스택 설정
     mov esp, 0x900000
     cld
-    sub esp, 8
+    sub esp, 4
+    push dword MODE
 
     push ebx        ; mb_info
     push eax        ; magic

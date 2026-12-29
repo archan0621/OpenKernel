@@ -1,14 +1,11 @@
 use crate::pc::{out, serial};
+use core::mem::offset_of;
 
 #[unsafe(no_mangle)]
 extern "C" fn scheduler_irq_handler(frame: usize) -> usize {
     crate::scheduler::schedule(frame, crate::pc::pc_timer_event())
 }
-use core::{
-    arch::asm,
-    fmt::Write,
-    mem::{offset_of, size_of},
-};
+use core::{arch::asm, fmt::Write, mem::size_of};
 
 #[repr(C, packed)]
 struct Descriptor {
@@ -60,8 +57,7 @@ unsafe extern "C" {
     static irq_table: [u32; 16];
 }
 
-#[unsafe(no_mangle)]
-extern "C" fn gdt_init() {
+pub fn gdt_init() {
     // SAFETY: permanent flat segments, accessed bits already set, selectors 8/16 match NASM.
     unsafe {
         gdt_flush(&Descriptor {
@@ -71,8 +67,7 @@ extern "C" fn gdt_init() {
     }
 }
 
-#[unsafe(no_mangle)]
-extern "C" fn idt_init() {
+pub fn idt_init() {
     idt_disable_interrupts();
     // SAFETY: sole boot writer; NASM emits 32 exception and 16 IRQ addresses.
     unsafe {
@@ -87,15 +82,7 @@ extern "C" fn idt_init() {
     crate::pc::timer_init();
 }
 
-#[unsafe(no_mangle)]
-extern "C" fn idt_enable_interrupts() {
-    // SAFETY: C scheduler calls only with valid tables and stack.
-    unsafe {
-        asm!("sti");
-    }
-}
-#[unsafe(no_mangle)]
-extern "C" fn idt_disable_interrupts() {
+fn idt_disable_interrupts() {
     // SAFETY: ring zero; callers own restoration.
     unsafe {
         asm!("cli");

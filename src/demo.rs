@@ -9,7 +9,7 @@ use core::fmt::Write;
 
 static REQUEST: Channel = Channel::new();
 
-extern "C" fn producer() {
+fn producer() {
     let mut value = 0u32;
     // SAFETY: PID never changes over the current task lifetime.
     let sender = unsafe { (*task_get_current()).pid };
@@ -46,21 +46,20 @@ fn consume(label: char) {
         task_sleep_ticks(12);
     }
 }
-extern "C" fn a() {
+fn a() {
     consume('a');
 }
-extern "C" fn b() {
+fn b() {
     consume('b');
 }
-extern "C" fn heartbeat() {
+fn heartbeat() {
     loop {
         write(".");
         task_sleep_ticks(50);
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn demo_start(test: u32) {
+pub fn demo_start(test: u32) {
     check();
     for (label, func) in [
         ("consumerA", a as Entry),
