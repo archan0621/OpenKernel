@@ -86,10 +86,10 @@ fn put(addr: usize, value: u32) {
     }
 }
 fn arm_timer() {
+    let interval = crate::clock::domain().unwrap().hz / 100;
     // SAFETY: QEMU exposes EL1 physical timer PPI 30. Rearm before EOI.
     unsafe {
-        asm!("mrs x9,cntfrq_el0","mov x10,#100","udiv x9,x9,x10",
-        "msr cntp_tval_el0,x9","mov x9,#1","msr cntp_ctl_el0,x9","isb",out("x9")_,out("x10")_);
+        asm!("msr cntp_tval_el0,{}","mov x9,#1","msr cntp_ctl_el0,x9","isb",in(reg)interval,out("x9")_);
     }
 }
 #[unsafe(no_mangle)]
@@ -117,15 +117,12 @@ pub fn timer_test() {
     put(CPU + 4, 0xff);
     put(CPU, 1);
     put(DIST, 1);
-    let start: u64;
-    let end: u64;
-    let freq: u64;
-    // SAFETY: EL1 counter is readable; IRQs remain masked until WFI.
-    unsafe {
-        asm!("mrs {},cntpct_el0","mrs {},cntfrq_el0",out(reg)start,out(reg)freq);
-    }
+    let start = crate::clock::now().unwrap();
     arm_timer();
-    while time::elapsed() < 50 {
+    for _ in 0..64 {
+        if time::ticks() >= 5 {
+            break;
+        }
         // SAFETY: WFI observes a pending masked IRQ. Open delivery only
         // after wake, then mask again before inspecting the clock.
         unsafe {
@@ -134,8 +131,9 @@ pub fn timer_test() {
     }
     // SAFETY: mask the timer until the workload is ready.
     unsafe {
-        asm!("msr cntp_ctl_el0,xzr","isb","mrs {},cntpct_el0",out(reg)end);
+        asm!("msr cntp_ctl_el0,xzr", "isb");
     }
-    assert!(end - start >= freq / 25 && time::elapsed() == 50);
+    assert_eq!(time::ticks(), 5);
+    assert!(crate::clock::now().unwrap().0 - start.0 >= 40_000_000);
     crate::console::write("Timer idle OK\n");
 }

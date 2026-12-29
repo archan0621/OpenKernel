@@ -22,6 +22,45 @@ pub fn layout(fb: Option<Framebuffer>) -> Option<(usize, usize)> {
 
 #[cfg(not(test))]
 mod hw {
+    const HPET: usize = 0xfed00000;
+    pub const CLOCK_NAME: &str = "hpet";
+    fn read(offset: usize) -> u32 {
+        // SAFETY: fixed QEMU PC device window mapped uncached at boot.
+        unsafe { ((HPET + offset) as *const u32).read_volatile() }
+    }
+    pub fn clock_init() -> Option<(u64, u32)> {
+        let caps = read(0);
+        let period = u64::from(read(4));
+        if caps == u32::MAX
+            || caps & 0xff == 0
+            || caps & 0x2000 == 0
+            || !(1..=100_000_000).contains(&period)
+            || 1_000_000_000_000_000 % period != 0
+        {
+            return None;
+        }
+        let hz = 1_000_000_000_000_000 / period;
+        let config = read(0x10);
+        if hz > u32::MAX as u64 || config & 2 != 0 {
+            return None;
+        }
+        // SAFETY: own the main enable bit only; leave legacy PIT routing untouched.
+        unsafe {
+            ((HPET + 0x10) as *mut u32).write_volatile(config | 1);
+        }
+        (read(0x10) & 3 == 1).then_some((hz, 64))
+    }
+    pub fn counter() -> u64 {
+        // UC loads are ordered. Retry only on a torn low-word rollover.
+        for _ in 0..3 {
+            let hi = read(0xf4);
+            let lo = read(0xf0);
+            if hi == read(0xf4) {
+                return (u64::from(hi) << 32) | u64::from(lo);
+            }
+        }
+        panic!("unstable HPET")
+    }
     pub fn halt() {
         // SAFETY: terminal ring-zero path.
         unsafe {
@@ -53,7 +92,7 @@ mod hw {
         out(0x20, 0x20);
         let tick = crate::time::tick();
         if tick == 1 {
-            assert_eq!(crate::time::elapsed(), 10);
+            assert_eq!(crate::time::ticks(), 1);
         }
         tick as u32
     }

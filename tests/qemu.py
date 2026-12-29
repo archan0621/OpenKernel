@@ -10,8 +10,7 @@ CHECKS = (
     "Boot map OK", "Allocated 3 pages", "Freed 3 pages", "Page balance OK",
     "Physical address lookup successful", "Successfully unmapped page",
     "Box release OK", "Allocated 8192 bytes", "Heap reuse OK",
-    "Double free correctly detected", "Solo yield OK", "Immediate handoff OK",
-    "Reclaim 32 OK before=0 after=0", "IPC 1024 OK", "Queue OK",
+    "Double free correctly detected", "Solo yield OK", "Queue OK",
 )
 PROBES = {
     "panic": r"Boot map OK\nPANIC Rust halt",
@@ -23,10 +22,38 @@ PROBES = {
 }
 
 
-def baseline(trace):
+def clock_record(trace, arm):
+    records = [line for line in trace.splitlines() if line.startswith("CLOCK")]
+    if len(records) != 1:
+        return None
+    match = re.fullmatch(
+        r"CLOCK source=(hpet|cntpct) hz=(\d+) bits=(\d+) origin=(\d+) max_ns=(\d+) masked_ns=(\d+) irq_delta=0",
+        records[0])
+    if not match or match[1] != ("cntpct" if arm else "hpet"):
+        return None
+    hz, bits, origin, limit, progress = map(int, match.groups()[1:])
+    if not 100 <= hz < 2**32 or bits != (56 if arm else 64) or origin >= 2**bits:
+        return None
+    counts = min(2**(bits-1)-1, (2**64-1)*hz//10**9)
+    if limit != counts*10**9//hz or not 0 < progress <= limit:
+        return None
+    return hz
+
+
+def baseline(trace, arm=False):
     boot, _, demo = trace.partition("DEMO\n")
+    if not clock_record(boot, arm):
+        return "clock configuration"
+    progress = re.search(r"(?m)^PROGRESS ns=([1-9]\d*) irqs=([1-9]\d*) control_ms=(\d+)$", boot)
+    if not progress or int(progress[2])*10 != int(progress[3]):
+        return "IRQ progress"
+    for pattern in (r"Immediate handoff OK switches=[1-9]\d* elapsed_ns=[1-9]\d*",
+                    r"Reclaim 32 OK before=0 after=0",
+                    r"IPC 1024 OK sender=[1-9]\d* receiver=[1-9]\d*"):
+        if not re.search("(?m)^" + pattern + "$", boot):
+            return pattern
     for marker in CHECKS:
-        if marker not in boot:
+        if not re.search("(?m)^" + re.escape(marker) + r"(?: (?:free|used)=\d+)?$", boot):
             return marker
     if "FIFO 40 OK\n" not in demo:
         return "two complete bursts"
@@ -67,7 +94,7 @@ def validate(trace, mode):
         raise ValueError(f"unknown boot mode: {mode}")
     if arm and ("MMU OK\n" not in trace or "Timer idle OK\n" not in trace):
         return "MMU and timer"
-    return baseline(trace)
+    return baseline(trace, arm)
 
 
 def wait_for_boot(vm, log, mode, timeout=20):

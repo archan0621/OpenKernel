@@ -43,7 +43,8 @@ pub fn map(va: Virt, pa: Phys) -> bool {
         if slot.read_volatile() & 1 != 0 {
             return false;
         }
-        slot.write_volatile(addr | 3);
+        let cache = if addr == 0xfed00000 { 0x18 } else { 0 };
+        slot.write_volatile(addr | cache | 3);
         asm!("invlpg [{}]",in(reg)va.0);
     }
     true
@@ -77,6 +78,7 @@ pub fn unmap(va: Virt) -> bool {
 }
 
 pub fn vmm_init() {
+    assert!(map(Virt(0xfed00000), Phys(0xfed00000)));
     for addr in (PAGE..128 * 1024 * 1024).step_by(PAGE) {
         assert!(map(Virt(addr), Phys(addr as u64)));
     }

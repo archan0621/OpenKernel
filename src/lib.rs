@@ -1,6 +1,7 @@
 #![no_std]
 extern crate alloc;
 mod channel;
+pub mod clock;
 mod demo;
 pub mod heap;
 #[cfg(target_arch = "aarch64")]
@@ -69,6 +70,7 @@ pub unsafe extern "C" fn kernel_main(magic: u32, ptr: *const u8, mode: u32) -> !
     }
     check_pages();
     paging::vmm_init();
+    clock::init();
     vm::check_mapping(u32::from(mode == 4));
     check_heap();
     run(mode);
@@ -116,6 +118,9 @@ fn check_heap() {
 }
 
 fn run(mode: u32) -> ! {
+    if mode == 1 {
+        clock::probe();
+    }
     task::task_init();
     scheduler::scheduler_init();
     demo::demo_start(mode);

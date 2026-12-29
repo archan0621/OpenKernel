@@ -14,10 +14,14 @@ fn self_yield() {
     let current = task_get_current();
     platform::critical(|| {
         let ticks = crate::time::ticks();
+        let mut last = crate::clock::now().unwrap();
         let stats = counters();
         for _ in 0..64 {
             platform::critical(|| {
                 task_sleep_ticks(0);
+                let now = crate::clock::now().unwrap();
+                assert!(now >= last);
+                last = now;
                 assert!(platform::irq_masked());
             });
             assert!(platform::irq_masked());
@@ -124,18 +128,18 @@ fn stress() {
     for entry in [requester as Entry, responder] {
         scheduler_add_task(create(b"stress", entry, 1, STACK));
     }
-    let start = crate::time::elapsed();
+    let start = crate::clock::now().unwrap();
     crate::traps::switch();
     assert_eq!(DONE.load(Relaxed), 2);
-    assert!(crate::time::elapsed() - start < 2560);
+    let elapsed = crate::clock::now().unwrap().0 - start.0;
+    assert!(elapsed < 2_560_000_000);
     let switches = counters().1;
     assert!(switches >= 512);
     reap_previous();
     assert_eq!(crate::heap::kmalloc_used_bytes(), before);
     let _ = writeln!(
         Output,
-        "Immediate handoff OK switches={switches} elapsed_ms={}",
-        crate::time::elapsed() - start
+        "Immediate handoff OK switches={switches} elapsed_ns={elapsed}"
     );
 }
 
@@ -240,13 +244,19 @@ fn b() {
 fn heartbeat() {
     loop {
         write(".");
+        let before = crate::clock::now();
         task_sleep_ticks(50);
+        if let Some(start) = before {
+            assert!(crate::clock::now().unwrap() > start);
+        }
     }
 }
 
 pub fn demo_start(test: u32) {
     check();
     if test != 0 {
+        let start = crate::clock::now().unwrap();
+        let ticks = crate::time::ticks();
         scheduler_add_task(create(b"solo", self_yield, 1, STACK));
         crate::traps::switch();
         reap_previous();
@@ -255,6 +265,14 @@ pub fn demo_start(test: u32) {
         stress();
         begin_measurement();
         reclamation_stress();
+        let events = crate::time::ticks() - ticks;
+        let ns = crate::clock::now().unwrap().0 - start.0;
+        assert!(events > 0 && ns > 0);
+        let _ = writeln!(
+            Output,
+            "PROGRESS ns={ns} irqs={events} control_ms={}",
+            crate::time::millis(events)
+        );
         channel_stress();
     }
     begin_measurement();

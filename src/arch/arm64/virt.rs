@@ -3,6 +3,24 @@ use core::arch::{asm, global_asm};
 
 global_asm!(include_str!("entry.S"));
 pub const RAM_BASE: usize = 0x40000000;
+pub const CLOCK_NAME: &str = "cntpct";
+pub fn clock_init() -> Option<(u64, u32)> {
+    let hz: u64;
+    // SAFETY: EL1 physical counter frequency is supplied by virt firmware.
+    unsafe {
+        asm!("mrs {},cntfrq_el0",out(reg)hz);
+    }
+    (100..=u32::MAX as u64).contains(&hz).then_some((hz, 56))
+}
+pub fn counter() -> u64 {
+    let value: u64;
+    // SAFETY: EL1 has physical counter access. Serialize both sides of
+    // the non-self-synchronizing Cortex-A53 system register read.
+    unsafe {
+        asm!("isb","mrs {},cntpct_el0","isb",out(reg)value);
+    }
+    value
+}
 mod fdt;
 
 pub fn serial(byte: u8) {
@@ -82,6 +100,7 @@ extern "C" fn arm_main(dtb: usize, mode: u32, el: u64) -> ! {
     write("Boot map OK\n");
     crate::check_pages();
     crate::paging::vmm_init();
+    crate::clock::init();
     write("MMU OK\n");
     crate::traps::install();
     if mode == 3 {

@@ -7,12 +7,24 @@ from qemu import CHECKS, check_errors, validate, wait_for_boot
 
 def normal():
     return ("ARM64 entry OK\nEL1 OK\nMMU OK\nTimer idle OK\n" +
+            "CLOCK source=cntpct hz=62500000 bits=56 origin=42 max_ns=576460752303423472 masked_ns=16 irq_delta=0\n"
+            "Immediate handoff OK switches=1026 elapsed_ns=12345\n"
+            "PROGRESS ns=500000000 irqs=50 control_ms=500\n"
+            "Reclaim 32 OK before=0 after=0\nIPC 1024 OK sender=94 receiver=96\n" +
             "\n".join(CHECKS) + "\nDEMO\nEE" + "S"*40 +
             "F.a1b2Task return OK\nPreempt OK\na3b4.\nREAPED count=3\n"
             "STATS ticks=10 switches=9 wakes=7 idles=2 sender=2 receiver=2\nFIFO 40 OK\n")
 
 
 class SerialErrors(unittest.TestCase):
+    def test_clock_and_stress_records(self):
+        for old, new in (("CLOCK", "missing"), ("masked_ns=16", "masked_ns=0"),
+                         ("irq_delta=0", "irq_delta=01"), ("hz=62500000", "hz=0"),
+                         ("control_ms=500", "control_ms=501"), ("bits=56", "bits=99"),
+                         ("after=0", "after=0123"), ("IPC 1024 OK", "IPC 1024 OKAY")):
+            with self.subTest(old=old):
+                self.assertTrue(validate(normal().replace(old, new), "arm"))
+
     def test_error_after_success(self):
         for mode in ("arm", "normal"):
             for error in ("PANIC", "FAULT ESR=0x96000007", "EXCEPTION vector=14", "!"):
