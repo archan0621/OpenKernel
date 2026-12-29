@@ -332,6 +332,10 @@ void kernel_main(uint32_t magic, void* mbinfo) {
         scheduler_add_task(consumer_b);
         scheduler_add_task(producer);
         scheduler_add_task(heartbeat);
+#ifdef KERNEL_TEST
+        extern task_struct_t *return_probe(void);
+        scheduler_add_task(return_probe());
+#endif
         
         // 스케줄러 상태 출력
         console_puts("\n");
