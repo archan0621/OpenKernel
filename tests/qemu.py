@@ -26,18 +26,27 @@ def baseline(trace):
 
 
 def run(image, mode="normal"):
-    assert (image.parent / "kernel.elf").read_bytes()[:5] == b"\x7fELF\x01"
+    arm = mode.startswith("arm")
+    assert (image.parent / "kernel.elf").read_bytes()[4] == (2 if arm else 1)
     log = image.with_suffix(".log")
     log.write_bytes(b"")
     command = ["qemu-system-i386", "-cdrom", str(image), "-display", "none",
                "-no-reboot", "-monitor", "none", "-serial", f"file:{log}"]
+    if arm:
+        command[:3] = ["qemu-system-aarch64", "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
+                       "-smp", "1", "-m", "128M", "-kernel", str(image)]
     with subprocess.Popen(command) as vm:
         try:
             deadline = time.monotonic() + 20
             while True:
                 trace = log.read_text(errors="replace")
                 missing = baseline(trace)
-                if mode == "page":
+                if arm:
+                    marker = "ARM64 entry OK\nEL1 OK\n"
+                    if mode == "arm-panic":
+                        marker += "PANIC Rust halt\n"
+                    missing = None if marker in trace else marker
+                elif mode == "page":
                     missing = None if "Successfully unmapped page\nEXCEPTION vector=14 ip=" in trace else "page fault"
                 elif mode == "fault":
                     missing = None if re.search(r"EXCEPTION vector=6 ip=0x00[1-9a-f][0-9a-f]{5} error=0x0\n", trace) else "invalid opcode"

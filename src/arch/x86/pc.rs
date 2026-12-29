@@ -20,6 +20,12 @@ pub fn layout(fb: Option<Framebuffer>) -> Option<(usize, usize)> {
 
 #[cfg(not(test))]
 mod hw {
+    pub fn halt() {
+        // SAFETY: terminal ring-zero path.
+        unsafe {
+            core::arch::asm!("cli; hlt");
+        }
+    }
     pub fn timer_init() {
         // Remap both PICs and unmask only IRQ0. PIT channel 0, square wave.
         for (port, value) in [

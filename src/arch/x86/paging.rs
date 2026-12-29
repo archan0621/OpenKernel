@@ -82,7 +82,7 @@ pub fn vmm_init() {
     }
     // SAFETY: immutable boot record; map the validated PC display before PG.
     if let Some(fb) = unsafe { (*(&raw const crate::BOOT)).as_ref().unwrap().display } {
-        if let Some((base, pitch)) = crate::pc::layout(Some(fb)) {
+        if let Some((base, pitch)) = crate::platform::layout(Some(fb)) {
             for addr in ((base & !4095)..base + pitch * 400).step_by(PAGE) {
                 if lookup(Virt(addr)).is_none() {
                     assert!(map(Virt(addr), Phys(addr as u64)));

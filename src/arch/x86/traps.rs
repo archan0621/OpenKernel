@@ -1,9 +1,9 @@
-use crate::pc::{out, serial};
+use crate::platform::{out, serial};
 use core::mem::offset_of;
 
 #[unsafe(no_mangle)]
 extern "C" fn scheduler_irq_handler(frame: usize) -> usize {
-    crate::scheduler::schedule(frame, crate::pc::pc_timer_event())
+    crate::scheduler::schedule(frame, crate::platform::pc_timer_event())
 }
 use core::{arch::asm, fmt::Write, mem::size_of};
 
@@ -79,7 +79,7 @@ pub fn idt_init() {
             base: (&raw const IDT).cast(),
         });
     }
-    crate::pc::timer_init();
+    crate::platform::timer_init();
 }
 
 fn idt_disable_interrupts() {
