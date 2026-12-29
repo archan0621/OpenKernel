@@ -29,6 +29,17 @@ def baseline(trace):
             return f"{count} occurrences of {event}"
 
 
+def check_errors(trace, mode):
+    allowed = {
+        "panic": "PANIC", "arm-panic": "PANIC",
+        "fault": "EXCEPTION", "page": "EXCEPTION",
+        "arm-fault": "FAULT", "arm-page": "FAULT",
+    }.get(mode)
+    errors = re.findall(r"PANIC|EXCEPTION|FAULT|!", trace.upper())
+    if errors and errors != [allowed]:
+        raise ValueError(f"unexpected kernel output: {errors}")
+
+
 def run(image, mode="normal", ram=128):
     arm = mode.startswith("arm")
     assert (image.parent / "kernel.elf").read_bytes()[4] == (2 if arm else 1)
@@ -46,10 +57,9 @@ def run(image, mode="normal", ram=128):
             deadline = time.monotonic() + 20
             while True:
                 trace = log.read_text(errors="replace")
+                check_errors(trace, mode)
                 missing = baseline(trace)
                 if arm:
-                    if mode != "arm-panic" and "PANIC" in trace:
-                        raise SystemExit(f"unexpected panic: {log}")
                     marker = "ARM64 entry OK\nEL1 OK\n"
                     if mode == "arm-panic":
                         marker += "PANIC Rust halt\n"
@@ -71,11 +81,13 @@ def run(image, mode="normal", ram=128):
                     missing = None if re.search(r"EXCEPTION vector=6 ip=0x00[1-9a-f][0-9a-f]{5} error=0x0\n", trace) else "invalid opcode"
                 elif mode == "panic":
                     missing = None if "Boot map OK\nPANIC Rust halt\n" in trace else "Rust panic"
-                elif any(s in trace.lower() for s in ("panic", "exception", "!")):
-                    raise SystemExit(f"kernel failure: {log}")
                 if vm.poll() is not None or time.monotonic() >= deadline:
                     raise SystemExit(f"exit or timeout waiting for {missing}: {log}")
                 if not missing:
+                    vm.kill()
+                    vm.wait(timeout=2)
+                    trace = log.read_text(errors="replace")
+                    check_errors(trace, mode)
                     if mode in ("normal", "arm"):
                         broken = trace.replace("Queue OK", "")
                         if baseline(broken) != "Queue OK":
@@ -84,6 +96,8 @@ def run(image, mode="normal", ram=128):
                     print(f"PASS {log}")
                     return trace
                 time.sleep(0.05)
+        except ValueError as error:
+            raise SystemExit(f"{log}: {error}") from error
         finally:
             vm.kill()
 

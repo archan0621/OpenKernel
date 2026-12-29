@@ -84,6 +84,7 @@ $(error Unsupported ARCH/PLATFORM)
 endif
 
 unit:
+	python3 -B -m unittest discover -s tests
 	@mkdir -p build
 	rustc --edition=2024 --test tests/core.rs -o build/unit
 	build/unit
