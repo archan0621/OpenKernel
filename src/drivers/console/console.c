@@ -13,6 +13,9 @@ static int g_console_height = CONSOLE_HEIGHT_VGA;
 
 // Initialize console
 void console_init(void* mbinfo) {
+#ifdef KERNEL_TEST
+    __asm__ volatile("outb %0, %w1" :: "a"((unsigned char)3), "d"(0x3fb));
+#endif
     video_init(mbinfo);
     
     // Calculate console dimensions based on video mode
@@ -33,6 +36,13 @@ void console_clear(void) {
 
 // Put a single character
 void console_putc(char c) {
+#ifdef KERNEL_TEST
+    unsigned char status;
+    do {
+        __asm__ volatile("inb %w1, %0" : "=a"(status) : "d"(0x3fd));
+    } while (!(status & 0x20));
+    __asm__ volatile("outb %0, %w1" :: "a"(c), "d"(0x3f8));
+#endif
     if (c == '\n') {
         // Newline: move to next line
         g_cursor_x = 0;

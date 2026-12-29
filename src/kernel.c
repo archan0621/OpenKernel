@@ -15,6 +15,22 @@
 
 static channel_t* ipc_request_channel = 0;
 
+#ifdef KERNEL_TEST
+static bool check_queue(channel_t *queue) {
+    channel_message_t msg = { .type = 1 };
+    if (channel_try_recv(queue, &msg)) return false;
+    for (unsigned i = 0; i < CHANNEL_QUEUE_CAPACITY; ++i) {
+        msg.value = i;
+        if (!channel_try_send(queue, &msg)) return false;
+    }
+    if (channel_try_send(queue, &msg)) return false;
+    for (unsigned i = 0; i < CHANNEL_QUEUE_CAPACITY; ++i) {
+        if (!channel_try_recv(queue, &msg) || msg.value != i) return false;
+    }
+    return !channel_try_recv(queue, &msg);
+}
+#endif
+
 static void hlt_loop(void) {
     for(;;) __asm__ __volatile__("hlt");
 }
@@ -269,6 +285,9 @@ void kernel_main(uint32_t magic, void* mbinfo) {
     void* block1 = kmalloc(64);
     void* block2 = kmalloc(64);
     void* block3 = kmalloc(64);
+#ifdef KERNEL_TEST
+    if (block1 && block1 == str1) console_puts("Heap reuse OK\n");
+#endif
     
     if (block1 && block2 && block3) {
         console_puts("[KMALLOC] Allocated 3 blocks (64 bytes each)\n");
@@ -348,6 +367,10 @@ void kernel_main(uint32_t magic, void* mbinfo) {
         console_puts("\n[SCHEDULER] Tasks are ready. Enabling timer IRQ0...\n");
         console_puts("[CHANNEL] Output should show try empty(E), try full(F), send(S), consumer(a/b), and heartbeat(.).\n");
 
+#ifdef KERNEL_TEST
+        if (!check_queue(ipc_request_channel)) hlt_loop();
+        console_puts("Queue OK\nDEMO\n");
+#endif
         idt_enable_interrupts();
         kernel_idle_loop();
     }

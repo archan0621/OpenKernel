@@ -73,6 +73,15 @@ ISO = $(BUILD_DIR)/archanOS.iso
 # Default target
 all: $(ISO)
 
+ifeq ($(TEST),1)
+CFLAGS += -DKERNEL_TEST
+endif
+
+.PHONY: test
+test:
+	$(MAKE) BUILD_DIR=build/test TEST=1 all
+	python3 tests/qemu.py build/test/archanOS.iso
+
 # Create ISO
 $(ISO): $(KERNEL_BIN) $(GRUB_DIR)/grub.cfg | $(ISO_DIR)
 	@echo "Creating ISO image..."
