@@ -1,4 +1,27 @@
 use crate::{platform, time};
+use core::sync::atomic::{AtomicBool, Ordering};
+static RUNNING: AtomicBool = AtomicBool::new(false);
+
+pub fn start() {
+    RUNNING.store(true, Ordering::Release);
+    arm_timer();
+}
+
+pub unsafe fn initial(top: *mut u8, start: extern "C" fn()) -> usize {
+    assert_eq!(top.addr() % 16, 0);
+    // SAFETY: caller grants an aligned private stack. ERET restores EL1h,
+    // IRQ unmasked, with SP pointing immediately above this frame.
+    unsafe {
+        let frame = top.cast::<Frame>().sub(1);
+        frame.write(Frame {
+            regs: [0; 31],
+            pc: start as usize as u64,
+            status: 0x345,
+            pad: 0,
+        });
+        frame.addr()
+    }
+}
 use core::{
     arch::{asm, global_asm},
     fmt::Write,
@@ -69,8 +92,13 @@ extern "C" fn arm_irq(frame: usize) -> usize {
     assert_eq!(ack & 1023, 30);
     arm_timer();
     put(CPU + 16, ack);
-    time::tick();
-    frame
+    let ticks = time::tick();
+    assert_eq!(frame % 16, 0);
+    if RUNNING.load(Ordering::Acquire) {
+        crate::scheduler::schedule(frame, ticks as u32)
+    } else {
+        frame
+    }
 }
 
 pub fn timer_test() {

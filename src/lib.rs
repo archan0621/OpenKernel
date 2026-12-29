@@ -1,16 +1,12 @@
 #![no_std]
 extern crate alloc;
-#[cfg(target_arch = "x86")]
 mod channel;
-#[cfg(target_arch = "x86")]
 mod demo;
 pub mod heap;
 #[cfg(target_arch = "aarch64")]
 #[path = "arch/arm64/virt.rs"]
 mod platform;
-#[cfg(target_arch = "x86")]
 mod scheduler;
-#[cfg(target_arch = "x86")]
 mod task;
 pub mod time;
 #[cfg(target_arch = "aarch64")]
@@ -118,7 +114,6 @@ fn check_heap() {
     write("Heap reuse OK\n");
 }
 
-#[cfg(target_arch = "x86")]
 fn run(mode: u32) -> ! {
     task::task_init();
     scheduler::scheduler_init();

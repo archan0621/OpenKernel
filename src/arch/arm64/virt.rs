@@ -36,6 +36,27 @@ pub fn halt() {
     }
 }
 
+pub fn cpu_idle() {
+    // SAFETY: task wait point with no outstanding queue borrows. WFI
+    // completes on pending IRQ even while masked; resume with IRQs enabled.
+    unsafe {
+        asm!("msr daifset,#2", "wfi", "msr daifclr,#2", "isb");
+    }
+}
+
+pub fn wait_turn(turn: &core::sync::atomic::AtomicU32, expected: u32) {
+    let result: u64;
+    // SAFETY: test-only acquire loads from a live atomic. Keep different
+    // caller-saved register values across timer preemptions on each stack.
+    unsafe {
+        asm!("mov x9,{seed}","mov x10,sp","2:","ldar w11,[{ptr}]",
+             "cmp w11,{seed:w}","b.ne 2b","mov {out},sp","eor {out},{out},x10",
+             "eor {out},{out},x9",seed=in(reg)u64::from(expected),ptr=in(reg)turn,
+             out=out(reg)result,out("x9")_,out("x10")_,out("x11")_,options(nostack));
+    }
+    assert_eq!(result, u64::from(expected));
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn arm_main(dtb: usize, mode: u32, el: u64) -> ! {
     write("ARM64 entry OK\n");
@@ -64,7 +85,6 @@ extern "C" fn arm_main(dtb: usize, mode: u32, el: u64) -> ! {
     crate::vm::check_mapping(u32::from(mode == 4));
     crate::check_heap();
     crate::traps::timer_test();
-    loop {
-        halt();
-    }
+    crate::traps::start();
+    crate::run(mode)
 }
