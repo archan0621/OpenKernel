@@ -1,6 +1,6 @@
 use crate::boot::Framebuffer;
 
-fn layout(fb: Option<Framebuffer>) -> Option<(usize, usize)> {
+pub fn layout(fb: Option<Framebuffer>) -> Option<(usize, usize)> {
     let f = fb?;
     let base = f.base.address()?;
     let pitch = f.pitch as usize;

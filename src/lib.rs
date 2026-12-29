@@ -4,6 +4,9 @@ pub mod boot;
 #[path = "arch/x86/multiboot.rs"]
 mod multiboot;
 pub mod pages;
+#[path = "arch/x86/paging.rs"]
+mod paging;
+mod vm;
 
 static mut BOOT: Option<boot::BootInfo> = None;
 

@@ -27,8 +27,6 @@ IDT_FLUSH_SRC = src/arch/x86/idt_flush.asm
 ISR_SRC = src/arch/x86/isr.asm
 IRQ_SRC = src/arch/x86/irq.asm
 MMAP_SRC = src/mem/mmap.c
-VMM_SRC = src/mem/vmm.c
-VMM_FLUSH_SRC = src/arch/x86/vmm_flush.asm
 KMALLOC_SRC = src/mem/kmalloc.c
 TASK_SRC = src/process/task.c
 SCHEDULER_SRC = src/process/scheduler.c
@@ -44,8 +42,6 @@ IDT_FLUSH_OBJ = $(BUILD_DIR)/idt_flush.o
 ISR_OBJ = $(BUILD_DIR)/isr.o
 IRQ_OBJ = $(BUILD_DIR)/irq.o
 MMAP_OBJ = $(BUILD_DIR)/mmap.o
-VMM_OBJ = $(BUILD_DIR)/vmm.o
-VMM_FLUSH_OBJ = $(BUILD_DIR)/vmm_flush.o
 KMALLOC_OBJ = $(BUILD_DIR)/kmalloc.o
 TASK_OBJ = $(BUILD_DIR)/task.o
 SCHEDULER_OBJ = $(BUILD_DIR)/scheduler.o
@@ -53,7 +49,7 @@ CHANNEL_OBJ = $(BUILD_DIR)/channel.o
 CONTEXT_SWITCH_OBJ = $(BUILD_DIR)/context_switch.o
 
 # All object files
-OBJS = $(BOOT_OBJ) $(KERNEL_OBJ) $(FONT_OBJ) $(GDT_FLUSH_OBJ) $(IDT_FLUSH_OBJ) $(ISR_OBJ) $(IRQ_OBJ) $(MMAP_OBJ) $(VMM_OBJ) $(VMM_FLUSH_OBJ) $(KMALLOC_OBJ) $(TASK_OBJ) $(SCHEDULER_OBJ) $(CHANNEL_OBJ) $(CONTEXT_SWITCH_OBJ)
+OBJS = $(BOOT_OBJ) $(KERNEL_OBJ) $(FONT_OBJ) $(GDT_FLUSH_OBJ) $(IDT_FLUSH_OBJ) $(ISR_OBJ) $(IRQ_OBJ) $(MMAP_OBJ) $(KMALLOC_OBJ) $(TASK_OBJ) $(SCHEDULER_OBJ) $(CHANNEL_OBJ) $(CONTEXT_SWITCH_OBJ)
 
 # Output files
 KERNEL_ELF = $(BUILD_DIR)/kernel.elf
@@ -64,6 +60,9 @@ ISO = $(BUILD_DIR)/archanOS.iso
 all: $(ISO)
 
 PANIC_TEST ?= 0
+ifdef PAGE_TEST
+CFLAGS += -DPAGE_TEST
+endif
 ifdef FAULT_TEST
 CFLAGS += -DFAULT_TEST
 endif
@@ -90,6 +89,8 @@ test:
 	python3 tests/qemu.py build/panic/archanOS.iso panic
 	$(MAKE) BUILD_DIR=build/fault TEST=1 FAULT_TEST=1 all
 	python3 tests/qemu.py build/fault/archanOS.iso fault
+	$(MAKE) BUILD_DIR=build/page TEST=1 PAGE_TEST=1 all
+	python3 tests/qemu.py build/page/archanOS.iso page
 
 # Create ISO
 $(ISO): $(KERNEL_BIN) $(GRUB_DIR)/grub.cfg | $(ISO_DIR)
@@ -164,18 +165,6 @@ $(MMAP_OBJ): $(MMAP_SRC)
 	@mkdir -p $(BUILD_DIR)
 	@echo "Compiling MMAP..."
 	$(CC) $(CFLAGS) -c $(MMAP_SRC) -o $(MMAP_OBJ)
-
-# Compile VMM
-$(VMM_OBJ): $(VMM_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling VMM..."
-	$(CC) $(CFLAGS) -c $(VMM_SRC) -o $(VMM_OBJ)
-
-# Compile VMM flush (assembly)
-$(VMM_FLUSH_OBJ): $(VMM_FLUSH_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling VMM flush..."
-	$(NASM) $(NASMFLAGS) $(VMM_FLUSH_SRC) -o $(VMM_FLUSH_OBJ)
 
 # Compile KMALLOC
 $(KMALLOC_OBJ): $(KMALLOC_SRC)

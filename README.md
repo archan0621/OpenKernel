@@ -2,6 +2,11 @@
 
 ## Migration baseline
 
+The i386 directory is permanent. Its 4 KiB child tables are owned by
+the directory and released on last unmap. Leaf frames remain caller
+owned. Page zero is absent; the rest of the low 128 MiB is identity
+mapped. Only the boot CPU edits mappings before enabling interrupts.
+
 The Rust boot record owns up to 128 copied physical ranges (reserved
 ranges take precedence), including low memory through the kernel end,
 the 64 KiB boot stack below 9 MiB and the GRUB buffer. Only the boot
