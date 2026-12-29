@@ -1,15 +1,22 @@
 [bits 32]
 
-; External C handlers
+; Rust handlers
 extern irq_handler
 extern scheduler_irq_handler
 
 ; IRQ0 (Timer) - Special handler for scheduler
+global reschedule
+reschedule:
+    push dword 0
+    push dword 48
+    jmp save_context
+
 global irq0
 irq0:
     cli
     push dword 0     ; dummy error code
     push dword 32    ; interrupt number
+save_context:
     
     ; Save all registers
     pusha

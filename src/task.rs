@@ -131,10 +131,9 @@ fn task_exit() -> ! {
     platform::critical(|| unsafe {
         (*t).state = State::Dead;
         (*t).left = 0;
+        crate::traps::switch();
     });
-    loop {
-        platform::cpu_idle();
-    }
+    unreachable!("terminated task resumed")
 }
 
 pub fn task_destroy(t: *mut Task) {

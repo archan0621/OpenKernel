@@ -82,5 +82,5 @@ pub fn demo_start(test: u32) {
         preemption_test();
     }
     write("Queue OK\nDEMO\n");
-    platform::cpu_idle();
+    crate::traps::switch();
 }

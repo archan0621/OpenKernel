@@ -2,10 +2,12 @@
 .balign 2048
 .global vectors
 vectors:
-.rept 5
+.rept 4
     b sync
     .balign 128
 .endr
+    b synchronous_el1
+    .balign 128
     b irq
     .balign 128
 .rept 10
@@ -20,9 +22,20 @@ sync:
     bl arm_fault
     b .
 
+synchronous_el1:
+    sub sp, sp, #{size}
+    stp x0, x1, [sp, #0]
+    mrs x0, esr_el1
+    mov x1, #0x56000000
+    cmp x0, x1
+    b.ne sync
+    mov x0, #1
+    b save_context
 irq:
     sub sp, sp, #{size}
     stp x0, x1, [sp, #0]
+    mov x0, #0
+save_context:
     stp x2, x3, [sp, #16]
     stp x4, x5, [sp, #32]
     stp x6, x7, [sp, #48]
@@ -38,11 +51,17 @@ irq:
     stp x26, x27, [sp, #208]
     stp x28, x29, [sp, #224]
     str x30, [sp, #240]
+    mov x2, x0
     mrs x0, elr_el1
     mrs x1, spsr_el1
     stp x0, x1, [sp, #{pc}]
     mov x0, sp
+    cbnz x2, software
     bl arm_irq
+    b restore
+software:
+    bl arm_switch
+restore:
     mov sp, x0
     ldp x0, x1, [sp, #{pc}]
     msr elr_el1, x0

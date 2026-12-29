@@ -115,41 +115,45 @@ pub fn scheduler_unblock_task(t: *mut Task) {
 }
 pub fn scheduler_sleep_current_task(ticks: u32) {
     assert!(ticks <= i32::MAX as u32);
-    // SAFETY: running non-idle task, not linked in any queue.
-    with(|s| unsafe {
-        let t = s.current;
-        assert_ne!(t, task_get_kernel_task());
-        (*t).left = 0;
-        if ticks != 0 {
-            (*t).deadline = s.now.wrapping_add(ticks);
-            (*t).sleeping = true;
-            (*t).state = State::Blocked;
-            s.sleep.push(t);
-        }
+    platform::critical(|| {
+        // SAFETY: running non-idle task, not linked in any queue.
+        with(|s| unsafe {
+            let t = s.current;
+            assert_ne!(t, task_get_kernel_task());
+            (*t).left = 0;
+            if ticks != 0 {
+                (*t).deadline = s.now.wrapping_add(ticks);
+                (*t).sleeping = true;
+                (*t).state = State::Blocked;
+                s.sleep.push(t);
+            }
+        });
+        crate::traps::switch();
     });
-    platform::cpu_idle();
 }
 
-pub fn schedule(frame: usize, now: u32) -> usize {
+pub fn schedule(frame: usize, tick: Option<u32>) -> usize {
     // SAFETY: timer entry masks IRQs. No task is freed during switching;
     // the returned context belongs to a live task or the static idle task.
     with(|s| unsafe {
-        s.now = now;
-        let mut pending = Queue::new();
-        while let Some(t) = s.sleep.pop() {
-            if now.wrapping_sub((*t).deadline) as i32 >= 0 {
-                (*t).sleeping = false;
-                (*t).state = State::Ready;
-                s.ready.push(t);
-                s.wakes += 1;
-            } else {
-                pending.push(t);
+        if let Some(now) = tick {
+            s.now = now;
+            let mut pending = Queue::new();
+            while let Some(t) = s.sleep.pop() {
+                if now.wrapping_sub((*t).deadline) as i32 >= 0 {
+                    (*t).sleeping = false;
+                    (*t).state = State::Ready;
+                    s.ready.push(t);
+                    s.wakes += 1;
+                } else {
+                    pending.push(t);
+                }
             }
+            s.sleep = pending;
         }
-        s.sleep = pending;
         let old = s.current;
         let idle = task_get_kernel_task();
-        if old != idle && (*old).left > 1 {
+        if tick.is_some() && old != idle && (*old).left > 1 {
             (*old).left -= 1;
             return frame;
         }

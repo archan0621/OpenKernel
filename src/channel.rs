@@ -119,17 +119,22 @@ mod runtime {
                         blocked.push(task_get_current());
                         scheduler_block_current_task();
                     }
-                    result.map(|m| {
+                    let output = result.map(|m| {
                         if input.is_none() {
                             s.sequence = s.sequence.wrapping_add(1);
                         }
                         (m, s.sequence)
-                    })
+                    });
+                    // The channel borrow ends before switching. Keep IRQs masked
+                    // until the scheduler has saved the waiter's frame.
+                    if wait && output.is_none() {
+                        crate::traps::switch();
+                    }
+                    output
                 });
                 if result.is_some() || !wait {
                     return result;
                 }
-                platform::cpu_idle();
             }
         }
         pub fn try_send(&self, m: Message) -> bool {

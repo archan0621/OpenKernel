@@ -2,6 +2,16 @@ use crate::{platform, time};
 use core::sync::atomic::{AtomicBool, Ordering};
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
+pub fn switch() {
+    // SAFETY: EL1h SVC 0 returns through the same frame as a timer IRQ.
+    unsafe { asm!("svc #0") }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn arm_switch(frame: usize) -> usize {
+    crate::scheduler::schedule(frame, None)
+}
+
 pub fn start() {
     RUNNING.store(true, Ordering::Release);
     arm_timer();
@@ -95,7 +105,7 @@ extern "C" fn arm_irq(frame: usize) -> usize {
     let ticks = time::tick();
     assert_eq!(frame % 16, 0);
     if RUNNING.load(Ordering::Acquire) {
-        crate::scheduler::schedule(frame, ticks as u32)
+        crate::scheduler::schedule(frame, Some(ticks as u32))
     } else {
         frame
     }

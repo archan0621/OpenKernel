@@ -3,7 +3,19 @@ use core::mem::offset_of;
 
 #[unsafe(no_mangle)]
 extern "C" fn scheduler_irq_handler(frame: usize) -> usize {
-    crate::scheduler::schedule(frame, crate::platform::pc_timer_event())
+    // SAFETY: NASM normalized both entry paths to the checked frame layout.
+    let vector = unsafe { (*(frame as *const Frame)).vector };
+    let tick = match vector {
+        32 => Some(crate::platform::pc_timer_event()),
+        48 => None,
+        _ => unreachable!(),
+    };
+    crate::scheduler::schedule(frame, tick)
+}
+
+pub fn switch() {
+    // SAFETY: ring-zero gate 48 saves the caller's IRQ mask for IRET.
+    unsafe { asm!("int 48") }
 }
 use core::{arch::asm, fmt::Write, mem::size_of};
 
@@ -55,6 +67,7 @@ unsafe extern "C" {
     fn idt_flush(desc: &Descriptor);
     static isr_table: [u32; 32];
     static irq_table: [u32; 16];
+    fn reschedule();
 }
 
 pub fn gdt_init() {
@@ -71,7 +84,13 @@ pub fn idt_init() {
     idt_disable_interrupts();
     // SAFETY: sole boot writer; NASM emits 32 exception and 16 IRQ addresses.
     unsafe {
-        for (i, &addr) in isr_table.iter().chain(irq_table.iter()).enumerate() {
+        let software = [reschedule as *const () as u32];
+        for (i, &addr) in isr_table
+            .iter()
+            .chain(irq_table.iter())
+            .chain(&software)
+            .enumerate()
+        {
             IDT[i] = u64::from(addr & 65535) | 0x8e0000080000 | (u64::from(addr >> 16) << 48);
         }
         idt_flush(&Descriptor {
