@@ -41,7 +41,7 @@ ISR_ERRCODE   17  ; Alignment check (has error code)
 ISR_NOERRCODE 18  ; Machine check
 ISR_NOERRCODE 19  ; SIMD floating-point exception
 ISR_NOERRCODE 20  ; Virtualization exception
-ISR_NOERRCODE 21  ; Reserved
+ISR_ERRCODE   21  ; Reserved
 ISR_NOERRCODE 22  ; Reserved
 ISR_NOERRCODE 23  ; Reserved
 ISR_NOERRCODE 24  ; Reserved
@@ -49,8 +49,8 @@ ISR_NOERRCODE 25  ; Reserved
 ISR_NOERRCODE 26  ; Reserved
 ISR_NOERRCODE 27  ; Reserved
 ISR_NOERRCODE 28  ; Reserved
-ISR_NOERRCODE 29  ; Reserved
-ISR_NOERRCODE 30  ; Security exception
+ISR_ERRCODE   29  ; Reserved
+ISR_ERRCODE   30  ; Security exception
 ISR_NOERRCODE 31  ; Reserved
 
 ; External C handler
@@ -75,9 +75,13 @@ isr_common_stub:
     mov gs, ax
 
     ; Call C handler
-    push esp    ; pass pointer to stack frame
+    cld
+    mov ebp, esp
+    and esp, -16
+    sub esp, 12
+    push ebp
     call idt_handler
-    add esp, 4  ; clean up stack
+    mov esp, ebp
 
     ; Restore segment registers
     pop gs
@@ -93,4 +97,14 @@ isr_common_stub:
 
     ; Return from interrupt
     iret
+
+section .rodata
+align 4
+global isr_table
+isr_table:
+%assign i 0
+%rep 32
+    dd isr%+i
+%assign i i+1
+%endrep
 

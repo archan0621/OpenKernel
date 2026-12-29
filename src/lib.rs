@@ -9,6 +9,8 @@ static mut BOOT: Option<boot::BootInfo> = None;
 mod console;
 #[path = "arch/x86/pc.rs"]
 mod pc;
+#[path = "arch/x86/traps.rs"]
+mod traps;
 use console::write;
 
 #[unsafe(no_mangle)]
