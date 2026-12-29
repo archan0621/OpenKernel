@@ -10,6 +10,10 @@ def baseline(trace):
     boot, _, demo = trace.partition("DEMO\n")
     if "FIFO 40 OK" not in demo:
         return "two complete bursts"
+    stats = re.search(r"STATS ticks=(\d+) switches=(\d+) wakes=(\d+) idles=(\d+) sender=(\d+) receiver=(\d+)", demo)
+    if not stats or min(map(int, stats.groups())) <= 0:
+        return "timer, switch, wake, idle and both channel wait paths"
+    demo = demo.replace(stats[0], "").replace("FIFO 40 OK", "")
     if "Task return OK" not in demo or demo.count("Reaped OK") < 3 or "Preempt OK" not in demo:
         return "task return and cleanup"
     if "." not in demo.rsplit("Reaped OK", 1)[1]:
@@ -72,6 +76,11 @@ def run(image, mode="normal", ram=128):
                 if vm.poll() is not None or time.monotonic() >= deadline:
                     raise SystemExit(f"exit or timeout waiting for {missing}: {log}")
                 if not missing:
+                    if mode in ("normal", "arm"):
+                        broken = trace.replace("Queue OK", "")
+                        if baseline(broken) != "Queue OK":
+                            raise SystemExit("missing checkpoint was not detected")
+                        print(next(line for line in trace.splitlines() if line.startswith("STATS")))
                     print(f"PASS {log}")
                     return trace
                 time.sleep(0.05)

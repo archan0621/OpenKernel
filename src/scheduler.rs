@@ -76,6 +76,9 @@ fn with<R>(f: impl FnOnce(&mut Scheduler) -> R) -> R {
 pub fn scheduler_init() {
     with(|s| s.current = task_get_kernel_task());
 }
+pub fn counters() -> (u32, u64, u64, u64) {
+    with(|s| (s.now, s.switches, s.wakes, s.idles))
+}
 pub fn scheduler_get_current_task() -> *mut Task {
     with(|s| s.current)
 }
