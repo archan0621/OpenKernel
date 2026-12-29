@@ -60,23 +60,7 @@ extern "C" fn idt_init() {
             base: (&raw const IDT).cast(),
         });
     }
-    for (p, b) in [
-        (32, 17),
-        (160, 17),
-        (33, 32),
-        (161, 40),
-        (33, 4),
-        (161, 2),
-        (33, 1),
-        (161, 1),
-        (33, 254),
-        (161, 255),
-        (67, 0x36),
-        (64, 0x9b),
-        (64, 0x2e),
-    ] {
-        out(p, b);
-    }
+    crate::pc::timer_init();
 }
 
 #[unsafe(no_mangle)]
