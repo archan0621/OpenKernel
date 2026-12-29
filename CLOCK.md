@@ -89,3 +89,60 @@ C saves repeated conversions but pays more at setup. At 64 and 1024 checks
 it consistently won replay; at eight PC results can overlap. A and C
 timestamp conversion are the same algorithm. Do not infer rankings from
 small differences. Deadline strategies remain experimental.
+
+## B vs D1: keep corrected B on both targets
+
+Run the clean regression commands above, then `make clock-compare-bd` and
+`make clock-compare`. See build/clock-bd/{summary.md,results.json} and
+run-*/ for commands, batch logs, ELF files and disassembly. CI checks
+correctness only. The control is the default build with no plan field or
+dispatch. Feature clock-d stores k=N/F only for integral periods, else
+calls corrected B. Since d <= floor((2^64-1) F/N), d k fits u64. There
+is no shift variant. D adds a factor test and checked multiply (two
+MULLs on i386 without a wide helper; CBZ and MUL on ARM64), not a new
+read or runtime division. Code and constants grow for selection,
+initialization and overflow checks.
+
+Decision run against 3763946, same environment as above, 128 MiB per
+guest. 1,502,915 Python-oracle cases across 15 frequency/width pairs
+passed, including nonintegral fallback, identity and >1 GHz. For each
+target, ten alternating B/D pairs plus ten identical B repeat boots;
+one warmup then 30 batches of 4096 per job per boot, IRQs enabled.
+Replay validates recorded raw values against a zero origin; live uses
+one real now() call. Values below are guest virtual ns/op, median of
+boot statistics, controls not subtracted.
+
+| Metric (B / D) | PC 100 MHz | virt 62.5 MHz |
+| --- | ---: | ---: |
+| Empty | 9.03 / 12.57 | 5.55 / 5.31 |
+| Raw | 575.50 / 554.63 | 70.01 / 69.15 |
+| Replay | 61.40 / 40.65 | 22.34 / 19.10 |
+| Live | 633.24 / 616.82 | 100.65 / 96.68 |
+| Live p95 | 644.41 / 643.55 | 124.88 / 114.87 |
+| 24 MHz replay | 61.28 / 72.02 | 22.22 / 22.77 |
+| Production .text bytes | 35997 / 36109 | 40228 / 40244 |
+| Production .rodata bytes | 16524 / 16540 | 11458 / 11482 |
+| Paired live reduction (95% interval) | 2.50% [1.10, 3.71] | 4.49% [0.63, 16.85] |
+| Wins; median absolute B/B variation | 9/10; 0.66% | 8/10; 5.46% |
+
+Live boot medians (B/D), in pair order:
+
+- PC: 632.69/625.73, 639.53/639.89, 617.68/605.47, 633.18/612.06,
+  653.93/642.58, 660.52/632.45, 638.67/619.38, 628.42/605.10,
+  620.97/614.26, 633.30/608.64.
+- virt: 104.25/96.56, 105.59/86.91, 101.32/96.80, 99.37/99.49,
+  99.97/100.22, 97.41/96.80, 99.49/82.28, 97.29/95.95,
+  102.91/85.57, 102.66/98.02.
+
+Require >=5% median paired reduction, >=80% wins, bootstrap lower
+bound above zero and B/B variation (10,000 resamples, seed 49420),
+and <=3% regression each in live p95 and fallback. Both miss 5%.
+PC fallback regresses 17.53%; virt regresses 2.47% but its live
+interval overlaps control noise. Counter access dominates arithmetic;
+control differences also show image layout and emulation can affect
+results. These are not native or power measurements.
+
+A separate fresh-build confirmation at e839091 also rejected D:
+PC 1.66% [-1.00, 2.80], virt 1.73% [-2.08, 7.50], both 7/10 wins.
+Fallback regressed 18.30% and 5.20%, respectively. The two runs
+were not pooled. Normal kernels retain B without D dispatch.
