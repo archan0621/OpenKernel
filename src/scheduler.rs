@@ -145,7 +145,7 @@ pub fn scheduler_unblock_task(t: *mut Task) {
     });
 }
 pub fn scheduler_sleep_current_task(ticks: u32) {
-    assert!(ticks <= i32::MAX as u32);
+    assert!(ticks <= crate::time::MAX_SLEEP);
     platform::critical(|| {
         // SAFETY: running non-idle task, not linked in any queue.
         with(|s| unsafe {
@@ -174,7 +174,7 @@ pub fn schedule(frame: usize, tick: Option<u32>) -> usize {
             let mut pending = Queue::new();
             while let Some(t) = s.sleep.pop() {
                 assert!((*t).state == State::Blocked && (*t).sleeping);
-                if now.wrapping_sub((*t).deadline) as i32 >= 0 {
+                if crate::time::due(now, (*t).deadline) {
                     (*t).sleeping = false;
                     (*t).state = State::Ready;
                     s.ready.push(t);

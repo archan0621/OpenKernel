@@ -1,4 +1,10 @@
 const HZ: u64 = 100;
+pub const MAX_SLEEP: u32 = i32::MAX as u32;
+
+// Signed modular comparison is unambiguous within half a counter cycle.
+pub fn due(now: u32, deadline: u32) -> bool {
+    now.wrapping_sub(deadline) as i32 >= 0
+}
 pub fn millis(ticks: u64) -> u64 {
     ticks.saturating_mul(1000 / HZ)
 }
@@ -36,6 +42,24 @@ pub fn elapsed() -> u64 {
     crate::platform::critical(|| unsafe { (*(&raw const CLOCK)).elapsed() })
 }
 
+#[test]
+fn rollover() {
+    let mut clock = Clock(u64::from(u32::MAX) - 1);
+    let before = clock.elapsed();
+    assert_eq!(clock.event() as u32, u32::MAX);
+    assert_eq!(clock.event() as u32, 0);
+    assert_eq!(clock.elapsed(), before + 20);
+    for now in [0, 1, u32::MAX - 1, u32::MAX] {
+        assert!(due(now, now));
+        for delay in [1, 2, MAX_SLEEP] {
+            let deadline = now.wrapping_add(delay);
+            assert!(!due(now, deadline));
+            assert!(!due(deadline.wrapping_sub(1), deadline));
+            assert!(due(deadline, deadline));
+            assert!(due(deadline.wrapping_add(1), deadline));
+        }
+    }
+}
 #[test]
 fn boundaries() {
     assert_eq!(
