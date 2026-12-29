@@ -6,27 +6,40 @@ import time
 from pathlib import Path
 
 
+CHECKS = (
+    "Boot map OK", "Allocated 3 pages", "Freed 3 pages", "Page balance OK",
+    "Physical address lookup successful", "Successfully unmapped page",
+    "Box release OK", "Allocated 8192 bytes", "Heap reuse OK",
+    "Double free correctly detected", "Solo yield OK", "Immediate handoff OK",
+    "Reclaim 32 OK before=0 after=0", "IPC 1024 OK", "Queue OK",
+)
+PROBES = {
+    "panic": r"Boot map OK\nPANIC Rust halt",
+    "arm-panic": r"EL1 OK\nPANIC Rust halt",
+    "fault": r"EXCEPTION vector=6 ip=0x00[1-9a-f][0-9a-f]{5} error=0x0",
+    "page": r"Successfully unmapped page\nEXCEPTION vector=14 ip=0x00[1-9a-f][0-9a-f]{5} error=0x0",
+    "arm-fault": r"FAULT ESR=0xf200002a ELR=0x[0-9a-f]+ FAR=0x[0-9a-f]+",
+    "arm-page": r"Successfully unmapped page\nFAULT ESR=0x96000007 ELR=0x[0-9a-f]+ FAR=0x60000000",
+}
+
+
 def baseline(trace):
     boot, _, demo = trace.partition("DEMO\n")
-    if "IPC 1024 OK" not in boot:
-        return "multi-producer stress"
-    if "FIFO 40 OK" not in demo:
-        return "two complete bursts"
-    stats = re.search(r"STATS ticks=(\d+) switches=(\d+) wakes=(\d+) idles=(\d+) sender=(\d+) receiver=(\d+)", demo)
-    if not stats or min(map(int, stats.groups())) <= 0:
-        return "timer, switch, wake, idle and both channel wait paths"
-    demo = demo.replace(stats[0], "").replace("FIFO 40 OK", "")
-    if "Task return OK" not in demo or "REAPED count=3\n" not in demo or "Preempt OK" not in demo:
-        return "task return and cleanup"
-    if "." not in demo.rsplit("Preempt OK", 1)[1]:
-        return "heartbeat after idle"
-    demo = demo.replace("Task return OK", "").replace("REAPED count=3", "").replace("Preempt OK", "")
-    for marker in ("Solo yield OK", "Reclaim 32 OK before=0 after=0", "Immediate handoff OK", "Boot map OK", "Page balance OK", "Allocated 3 pages", "Freed 3 pages", "Physical address lookup successful",
-                   "Successfully unmapped page", "Box release OK", "Allocated 8192 bytes", "Heap reuse OK",
-                   "Double free correctly detected", "Queue OK"):
+    for marker in CHECKS:
         if marker not in boot:
             return marker
-    for event, count in {"E": 1, "F": 1, "S": 20, "a": 2, "b": 2, ".": 2}.items():
+    if "FIFO 40 OK\n" not in demo:
+        return "two complete bursts"
+    stats = re.search(r"(?m)^STATS ticks=(\d+) switches=(\d+) wakes=(\d+) idles=(\d+) sender=(\d+) receiver=(\d+)\n", demo)
+    if not stats or min(map(int, stats.groups())) <= 0:
+        return "scheduler statistics"
+    if "." not in demo.partition("Preempt OK")[2]:
+        return "heartbeat after preemption"
+    for marker in (stats[0], "REAPED count=3\n", "FIFO 40 OK\n", "Task return OK\n", "Preempt OK\n"):
+        if marker not in demo:
+            return marker
+        demo = demo.replace(marker, "")
+    for event, count in {"E": 1, "F": 1, "S": 40, "a": 2, "b": 2, ".": 2}.items():
         if demo.count(event) < count:
             return f"{count} occurrences of {event}"
 
@@ -37,9 +50,43 @@ def check_errors(trace, mode):
         "fault": "EXCEPTION", "page": "EXCEPTION",
         "arm-fault": "FAULT", "arm-page": "FAULT",
     }.get(mode)
-    errors = re.findall(r"PANIC|EXCEPTION|FAULT|!", trace.upper())
+    errors = re.findall(r"\b(?:PANIC|FAULT|EXCEPTION|FAIL(?:ED|URE)?)\b|PANIC(?= RUST HALT)|FAULT(?= ESR=)|EXCEPTION(?= VECTOR=)|!", trace.upper())
     if errors and errors != [allowed]:
         raise ValueError(f"unexpected kernel output: {errors}")
+
+
+def validate(trace, mode):
+    check_errors(trace, mode)
+    arm = mode.startswith("arm")
+    entry = "ARM64 entry OK\nEL1 OK\n" if arm else "Rust entry OK\n"
+    if entry not in trace:
+        return "kernel entry"
+    if mode in PROBES:
+        return None if re.search(r"(?m)^" + PROBES[mode] + r"\n\Z", trace) else mode
+    if mode not in ("normal", "arm"):
+        raise ValueError(f"unknown boot mode: {mode}")
+    if arm and ("MMU OK\n" not in trace or "Timer idle OK\n" not in trace):
+        return "MMU and timer"
+    return baseline(trace)
+
+
+def wait_for_boot(vm, log, mode, timeout=20):
+    deadline = time.monotonic() + timeout
+    while True:
+        trace = log.read_text(errors="replace")
+        missing = validate(trace, mode)
+        if vm.poll() is not None:
+            raise ValueError("premature QEMU exit")
+        if time.monotonic() >= deadline:
+            raise ValueError(f"timeout waiting for {missing}")
+        if not missing:
+            vm.kill()
+            vm.wait(timeout=2)
+            trace = log.read_text(errors="replace")
+            if validate(trace, mode):
+                raise ValueError("invalid final trace")
+            return trace
+        time.sleep(0.05)
 
 
 def run(image, mode="normal", ram=128):
@@ -56,48 +103,11 @@ def run(image, mode="normal", ram=128):
                        "-smp", "1", "-m", f"{ram}M", "-kernel", str(image)]
     with subprocess.Popen(command) as vm:
         try:
-            deadline = time.monotonic() + 20
-            while True:
-                trace = log.read_text(errors="replace")
-                check_errors(trace, mode)
-                missing = baseline(trace)
-                if arm:
-                    marker = "ARM64 entry OK\nEL1 OK\n"
-                    if mode == "arm-panic":
-                        marker += "PANIC Rust halt\n"
-                    missing = None if marker in trace else marker
-                    if mode == "arm-fault":
-                        missing = None if re.search(r"FAULT ESR=0xf200002a ELR=0x4008[0-9a-f]+ FAR=", trace) else "BRK"
-                    if mode == "arm-page":
-                        missing = None if re.search(r"FAULT ESR=0x96[0-9a-f]+ ELR=0x[0-9a-f]+ FAR=0x60000000", trace) else "data abort"
-                    if mode == "arm":
-                        missing = missing or baseline(trace)
-                        for check in ("Page balance OK free=", "MMU OK", "Successfully unmapped page",
-                                      "Box release OK", "Heap reuse OK", "Timer idle OK"):
-                            if check not in trace:
-                                missing = check
-                                break
-                elif mode == "page":
-                    missing = None if "Successfully unmapped page\nEXCEPTION vector=14 ip=" in trace else "page fault"
-                elif mode == "fault":
-                    missing = None if re.search(r"EXCEPTION vector=6 ip=0x00[1-9a-f][0-9a-f]{5} error=0x0\n", trace) else "invalid opcode"
-                elif mode == "panic":
-                    missing = None if "Boot map OK\nPANIC Rust halt\n" in trace else "Rust panic"
-                if vm.poll() is not None or time.monotonic() >= deadline:
-                    raise SystemExit(f"exit or timeout waiting for {missing}: {log}")
-                if not missing:
-                    vm.kill()
-                    vm.wait(timeout=2)
-                    trace = log.read_text(errors="replace")
-                    check_errors(trace, mode)
-                    if mode in ("normal", "arm"):
-                        broken = trace.replace("Queue OK", "")
-                        if baseline(broken) != "Queue OK":
-                            raise SystemExit("missing checkpoint was not detected")
-                        print(next(line for line in trace.splitlines() if line.startswith("STATS")))
-                    print(f"PASS {log}")
-                    return trace
-                time.sleep(0.05)
+            trace = wait_for_boot(vm, log, mode)
+            if mode in ("normal", "arm"):
+                print(next(line for line in trace.splitlines() if line.startswith("STATS")))
+            print(f"PASS {log}")
+            return trace
         except ValueError as error:
             raise SystemExit(f"{log}: {error}") from error
         finally:
