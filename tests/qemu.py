@@ -50,8 +50,12 @@ def run(image, mode="normal", ram=128):
                     if mode == "arm-panic":
                         marker += "PANIC Rust halt\n"
                     missing = None if marker in trace else marker
-                    if mode == "arm" and "Page balance OK free=" not in trace:
-                        missing = "ARM pages"
+                    if mode == "arm":
+                        for check in ("Page balance OK free=", "MMU OK", "Successfully unmapped page",
+                                      "Box release OK", "Heap reuse OK"):
+                            if check not in trace:
+                                missing = check
+                                break
                 elif mode == "page":
                     missing = None if "Successfully unmapped page\nEXCEPTION vector=14 ip=" in trace else "page fault"
                 elif mode == "fault":

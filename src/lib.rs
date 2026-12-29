@@ -1,11 +1,9 @@
 #![no_std]
-#[cfg(target_arch = "x86")]
 extern crate alloc;
 #[cfg(target_arch = "x86")]
 mod channel;
 #[cfg(target_arch = "x86")]
 mod demo;
-#[cfg(target_arch = "x86")]
 pub mod heap;
 #[cfg(target_arch = "aarch64")]
 #[path = "arch/arm64/virt.rs"]
@@ -25,7 +23,9 @@ pub mod pages;
 #[cfg(target_arch = "x86")]
 #[path = "arch/x86/paging.rs"]
 mod paging;
-#[cfg(target_arch = "x86")]
+#[cfg(target_arch = "aarch64")]
+#[path = "arch/arm64/paging.rs"]
+mod paging;
 mod vm;
 
 static mut BOOT: Option<boot::BootInfo> = None;
@@ -90,7 +90,6 @@ fn check_pages() {
     let _ = writeln!(Output, "Freed 3 pages\nPage balance OK free={free}");
 }
 
-#[cfg(target_arch = "x86")]
 fn check_heap() {
     use heap::*;
     kmalloc_init();
