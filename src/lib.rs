@@ -1,5 +1,7 @@
 #![no_std]
 extern crate alloc;
+mod channel;
+mod demo;
 pub mod heap;
 mod scheduler;
 mod task;

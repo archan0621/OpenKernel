@@ -27,7 +27,6 @@ IDT_FLUSH_SRC = src/arch/x86/idt_flush.asm
 ISR_SRC = src/arch/x86/isr.asm
 IRQ_SRC = src/arch/x86/irq.asm
 MMAP_SRC = src/mem/mmap.c
-CHANNEL_SRC = src/process/channel.c
 CONTEXT_SWITCH_SRC = src/arch/x86/context_switch.asm
 
 # Object files
@@ -39,11 +38,10 @@ IDT_FLUSH_OBJ = $(BUILD_DIR)/idt_flush.o
 ISR_OBJ = $(BUILD_DIR)/isr.o
 IRQ_OBJ = $(BUILD_DIR)/irq.o
 MMAP_OBJ = $(BUILD_DIR)/mmap.o
-CHANNEL_OBJ = $(BUILD_DIR)/channel.o
 CONTEXT_SWITCH_OBJ = $(BUILD_DIR)/context_switch.o
 
 # All object files
-OBJS = $(BOOT_OBJ) $(KERNEL_OBJ) $(FONT_OBJ) $(GDT_FLUSH_OBJ) $(IDT_FLUSH_OBJ) $(ISR_OBJ) $(IRQ_OBJ) $(MMAP_OBJ) $(CHANNEL_OBJ) $(CONTEXT_SWITCH_OBJ)
+OBJS = $(BOOT_OBJ) $(KERNEL_OBJ) $(FONT_OBJ) $(GDT_FLUSH_OBJ) $(IDT_FLUSH_OBJ) $(ISR_OBJ) $(IRQ_OBJ) $(MMAP_OBJ) $(CONTEXT_SWITCH_OBJ)
 
 # Output files
 KERNEL_ELF = $(BUILD_DIR)/kernel.elf
@@ -159,12 +157,6 @@ $(MMAP_OBJ): $(MMAP_SRC)
 	@mkdir -p $(BUILD_DIR)
 	@echo "Compiling MMAP..."
 	$(CC) $(CFLAGS) -c $(MMAP_SRC) -o $(MMAP_OBJ)
-
-# Compile CHANNEL
-$(CHANNEL_OBJ): $(CHANNEL_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling CHANNEL..."
-	$(CC) $(CFLAGS) -c $(CHANNEL_SRC) -o $(CHANNEL_OBJ)
 
 # Compile Context Switch (assembly)
 $(CONTEXT_SWITCH_OBJ): $(CONTEXT_SWITCH_SRC)

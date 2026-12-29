@@ -80,7 +80,7 @@ extern "C" fn entry_probe() {
     write("Task return OK\n");
 }
 #[unsafe(no_mangle)]
-extern "C" fn return_probe() -> *mut Task {
+pub extern "C" fn return_probe() -> *mut Task {
     create(b"probe", entry_probe, 1, STACK)
 }
 
@@ -178,7 +178,7 @@ extern "C" fn task_unblock(t: *mut Task) {
     scheduler_unblock_task(t);
 }
 #[unsafe(no_mangle)]
-extern "C" fn task_sleep_ticks(n: u32) {
+pub extern "C" fn task_sleep_ticks(n: u32) {
     scheduler_sleep_current_task(n);
 }
 #[unsafe(no_mangle)]
