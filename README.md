@@ -1,5 +1,52 @@
 # Open Kernel
 
+OpenKernel is a freestanding Rust kernel experiment for single-core QEMU.
+
+| Target | Boot and console | Regression coverage |
+| --- | --- | --- |
+| i386 PC | GRUB Multiboot2, VGA, COM1 | Memory, faults, scheduler, IPC |
+| AArch64 virt | Raw image, PL011 | Same suite, plus DTB at 64 and 128 MiB |
+| Physical devices, SMP, userspace, tickless policy | Not supported | Not tested |
+
+## Reproduce
+
+Install rustup first. The pinned nightly-2025-11-15 installs rust-src,
+rustfmt, LLVM tools and the AArch64 soft-float target. The first build
+needs network access. Linux (Ubuntu 24.04, x86-64):
+
+```sh
+sudo apt-get update
+sudo apt-get install make python3 build-essential nasm binutils grub-common grub-pc-bin xorriso mtools qemu-system-x86 qemu-system-arm
+```
+
+macOS (Apple Silicon, Xcode command line tools and Homebrew):
+
+```sh
+brew install nasm x86_64-elf-binutils i686-elf-grub xorriso mtools qemu python
+```
+
+Local versions: QEMU 11.0.0, NASM 3.01, binutils 2.46, GRUB 2.12,
+xorriso 1.5.8. Use GNU Make:
+
+```sh
+make ARCH=x86 PLATFORM=pc
+make ARCH=x86 PLATFORM=pc test
+make ARCH=x86 PLATFORM=pc run
+make ARCH=arm64 PLATFORM=qemu_virt
+make ARCH=arm64 PLATFORM=qemu_virt test
+make ARCH=arm64 PLATFORM=qemu_virt run
+```
+
+Each test runs host fixtures and separate normal, panic, synchronous
+exception and unmapped-read boots. The normal test requires two bursts
+of 20 ordered messages, a 16-slot queue, both wait paths, preemption
+and progress after idle. It also checks a deliberately removed marker.
+Serial logs under `build/**/*.log` are collected by CI even on failure.
+STATS samples timer events, switches, wakeups, transitions to idle and
+channel wakes at dequeue 40; exact interleaving is not a contract.
+The 100 Hz tick preserves the ten-tick quantum. Heap capacity is 256 KiB
+and 256 live spans. There is no SMP synchronization.
+
 ## QEMU virt
 
 Use `make ARCH=arm64 PLATFORM=qemu_virt`, append `run` or `test`.
@@ -105,12 +152,4 @@ make run
 
 `run_qemu.sh`는 ISO가 없으면 먼저 `make`로 빌드한 뒤 QEMU를 실행합니다.
 
-## Toolchain
-
-현재 빌드는 다음 도구를 기대합니다.
-
-- `nasm`
-- `rustup` and Python 3
-- `x86_64-elf-ld`
-- `i686-elf-grub-mkrescue`
-- `qemu-system-i386`
+See the reproduction steps above for host dependencies.

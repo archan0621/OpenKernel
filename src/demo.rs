@@ -38,7 +38,15 @@ fn consume(label: char) {
         });
         assert_eq!(m.value, sequence);
         if sequence == 40 {
-            platform::critical(|| write("FIFO 40 OK\n"));
+            platform::critical(|| {
+                let (ticks, switches, wakes, idles) = counters();
+                let [send, recv] = REQUEST.wake_counts();
+                let _ = writeln!(
+                    Output,
+                    "\nSTATS ticks={ticks} switches={switches} wakes={wakes} idles={idles} sender={send} receiver={recv}"
+                );
+                write("FIFO 40 OK\n");
+            });
         }
         assert_eq!(m.kind, 1);
         assert_ne!(m.sender, 0);

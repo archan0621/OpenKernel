@@ -31,8 +31,13 @@ test: unit
 	python3 tests/qemu.py build/arm64/page/kernel.bin arm-page
 else ifeq ($(ARCH)-$(PLATFORM),x86-pc)
 NASM = nasm
+ifeq ($(shell uname -s),Linux)
+LD = ld
+GRUB_MKRESCUE = grub-mkrescue
+else
 LD = x86_64-elf-ld
 GRUB_MKRESCUE = i686-elf-grub-mkrescue
+endif
 QEMU = qemu-system-i386
 ISO = $(BUILD_DIR)/archanOS.iso
 ELF = $(BUILD_DIR)/kernel.elf

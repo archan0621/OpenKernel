@@ -67,6 +67,7 @@ mod runtime {
     use core::cell::UnsafeCell;
     struct State {
         sequence: u32,
+        wakes: [u32; 2],
         ring: Ring,
         senders: Queue,
         receivers: Queue,
@@ -79,6 +80,7 @@ mod runtime {
         pub const fn new() -> Self {
             Self(UnsafeCell::new(State {
                 sequence: 0,
+                wakes: [0; 2],
                 ring: Ring {
                     buf: [Message {
                         kind: 0,
@@ -110,6 +112,8 @@ mod runtime {
                     if result.is_some() {
                         if let Some(t) = wake.pop() {
                             scheduler_unblock_task(t);
+                            let i = usize::from(input.is_some());
+                            s.wakes[i] = s.wakes[i].saturating_add(1);
                         }
                     } else if wait {
                         blocked.push(task_get_current());
@@ -130,6 +134,10 @@ mod runtime {
         }
         pub fn try_send(&self, m: Message) -> bool {
             self.transfer(Some(m), false).is_some()
+        }
+        pub fn wake_counts(&self) -> [u32; 2] {
+            // SAFETY: the IRQ mask excludes concurrent channel transitions.
+            platform::critical(|| unsafe { (*self.0.get()).wakes })
         }
         pub fn send(&self, m: Message) {
             self.transfer(Some(m), true);
