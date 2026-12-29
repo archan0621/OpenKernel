@@ -177,6 +177,9 @@ static TURN: AtomicU32 = AtomicU32::new(0);
 fn spin(id: u32) {
     for round in 0..4 {
         let expected = round * 2 + id;
+        #[cfg(target_arch = "aarch64")]
+        platform::wait_turn(&TURN, expected);
+        #[cfg(not(target_arch = "aarch64"))]
         while TURN.load(SeqCst) != expected {
             core::hint::spin_loop();
         }

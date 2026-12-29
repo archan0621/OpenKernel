@@ -55,6 +55,7 @@ def run(image, mode="normal", ram=128):
                     if mode == "arm-page":
                         missing = None if re.search(r"FAULT ESR=0x96[0-9a-f]+ ELR=0x[0-9a-f]+ FAR=0x60000000", trace) else "data abort"
                     if mode == "arm":
+                        missing = missing or baseline(trace)
                         for check in ("Page balance OK free=", "MMU OK", "Successfully unmapped page",
                                       "Box release OK", "Heap reuse OK", "Timer idle OK"):
                             if check not in trace:
