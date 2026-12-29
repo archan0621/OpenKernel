@@ -2,6 +2,8 @@
 pub mod boot;
 #[path = "../src/console.rs"]
 mod console;
+#[path = "../src/heap.rs"]
+mod heap;
 #[path = "../src/arch/x86/multiboot.rs"]
 mod multiboot;
 #[path = "../src/pages.rs"]
