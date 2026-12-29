@@ -6,25 +6,24 @@ mod multiboot;
 
 static mut BOOT: Option<boot::BootInfo> = None;
 
-unsafe extern "C" {
-    fn console_puts(text: *const core::ffi::c_char);
-}
-
-fn print(s: &core::ffi::CStr) {
-    // SAFETY: the console is initialized by C and does not retain the string.
-    unsafe { console_puts(s.as_ptr()) }
-}
+mod console;
+#[path = "arch/x86/pc.rs"]
+mod pc;
+use console::write;
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rust_boot(magic: u32, panic_test: u32, ptr: *const u8) -> u32 {
     assert_eq!(magic, 0x36d76289);
-    print(c"Rust entry OK\n");
+    pc::init();
+    write("Rust entry OK\n");
     // SAFETY: single boot writer, before IRQ enable; C forwards the original GRUB pointer.
     unsafe {
-        BOOT = Some(multiboot::load(ptr).expect("invalid boot data"));
+        let info = multiboot::load(ptr).expect("invalid boot data");
+        pc::display(info.display);
+        BOOT = Some(info);
     }
     assert!(boot::Phys(1 << 32).address().is_none());
-    print(c"Boot map OK\n");
+    write("Boot map OK\n");
     if panic_test != 0 {
         panic!("probe");
     }
@@ -33,7 +32,9 @@ pub unsafe extern "C" fn rust_boot(magic: u32, panic_test: u32, ptr: *const u8) 
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
-    print(c"PANIC Rust halt\n");
+    for byte in b"PANIC Rust halt\n" {
+        pc::serial(*byte);
+    }
     loop {
         // SAFETY: terminal path in ring zero, no further work is scheduled.
         unsafe { core::arch::asm!("cli; hlt") }
