@@ -1,0 +1,205 @@
+use crate::{console::write, pc, task::*};
+use core::{
+    ptr::null_mut,
+    sync::atomic::{AtomicU32, Ordering::SeqCst},
+};
+
+// Queue links live in stable task storage. A blocked channel waiter uses
+// the same links only after leaving the run queue.
+pub struct Queue {
+    head: *mut Task,
+    tail: *mut Task,
+}
+impl Queue {
+    pub const fn new() -> Self {
+        Self {
+            head: null_mut(),
+            tail: null_mut(),
+        }
+    }
+    pub fn push(&mut self, t: *mut Task) {
+        // SAFETY: IRQs masked; tasks stay allocated until popped for reaping.
+        unsafe {
+            assert!(!t.is_null() && self.tail != t && (*t).next.is_null() && (*t).prev.is_null());
+            (*t).prev = self.tail;
+            if self.tail.is_null() {
+                self.head = t;
+            } else {
+                (*self.tail).next = t;
+            }
+            self.tail = t;
+        }
+    }
+    pub fn pop(&mut self) -> Option<*mut Task> {
+        let t = self.head;
+        if t.is_null() {
+            return None;
+        }
+        // SAFETY: the queue owns these links and interrupts are masked.
+        unsafe {
+            self.head = (*t).next;
+            if self.head.is_null() {
+                self.tail = null_mut();
+            } else {
+                (*self.head).prev = null_mut();
+            }
+            (*t).next = null_mut();
+        }
+        Some(t)
+    }
+}
+struct Scheduler {
+    ready: Queue,
+    sleep: Queue,
+    dead: Queue,
+    current: *mut Task,
+    now: u32,
+    switches: u64,
+    wakes: u64,
+    idles: u64,
+}
+static mut S: Scheduler = Scheduler {
+    ready: Queue::new(),
+    sleep: Queue::new(),
+    dead: Queue::new(),
+    current: null_mut(),
+    now: 0,
+    switches: 0,
+    wakes: 0,
+    idles: 0,
+};
+
+fn with<R>(f: impl FnOnce(&mut Scheduler) -> R) -> R {
+    // SAFETY: single CPU. Callbacks never re-enter or suspend the scheduler.
+    pc::critical(|| unsafe { f(&mut *(&raw mut S)) })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn scheduler_init() {
+    with(|s| s.current = task_get_kernel_task());
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn scheduler_get_current_task() -> *mut Task {
+    with(|s| s.current)
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn scheduler_add_task(t: *mut Task) {
+    // SAFETY: creator hands off a new task before IRQ enable.
+    with(|s| unsafe {
+        assert!((*t).state == State::Ready);
+        s.ready.push(t);
+    });
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn scheduler_reap_terminated_tasks() {
+    while let Some(t) = with(|s| s.dead.pop()) {
+        task_destroy(t);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn scheduler_block_current_task() {
+    // SAFETY: wait queue registration and transition occur with IRQs masked.
+    with(|s| unsafe {
+        assert!(s.current != task_get_kernel_task() && (*s.current).state == State::Running);
+        (*s.current).state = State::Blocked;
+        (*s.current).left = 0;
+    });
+}
+pub fn scheduler_unblock_task(t: *mut Task) {
+    // SAFETY: caller just detached this live waiter. Only Blocked can become Ready.
+    with(|s| unsafe {
+        if (*t).state == State::Blocked && !(*t).sleeping {
+            (*t).state = State::Ready;
+            s.ready.push(t);
+            s.wakes += 1;
+        }
+    });
+}
+pub fn scheduler_sleep_current_task(ticks: u32) {
+    assert!(ticks <= i32::MAX as u32);
+    // SAFETY: running non-idle task, not linked in any queue.
+    with(|s| unsafe {
+        let t = s.current;
+        assert_ne!(t, task_get_kernel_task());
+        (*t).left = 0;
+        if ticks != 0 {
+            (*t).deadline = s.now.wrapping_add(ticks);
+            (*t).sleeping = true;
+            (*t).state = State::Blocked;
+            s.sleep.push(t);
+        }
+    });
+    pc::cpu_idle();
+}
+
+pub fn schedule(frame: usize, now: u32) -> usize {
+    // SAFETY: timer entry masks IRQs. No task is freed during switching;
+    // the returned context belongs to a live task or the static idle task.
+    with(|s| unsafe {
+        s.now = now;
+        let mut pending = Queue::new();
+        while let Some(t) = s.sleep.pop() {
+            if now.wrapping_sub((*t).deadline) as i32 >= 0 {
+                (*t).sleeping = false;
+                (*t).state = State::Ready;
+                s.ready.push(t);
+                s.wakes += 1;
+            } else {
+                pending.push(t);
+            }
+        }
+        s.sleep = pending;
+        let old = s.current;
+        let idle = task_get_kernel_task();
+        if old != idle && (*old).left > 1 {
+            (*old).left -= 1;
+            return frame;
+        }
+        (*old).context = frame;
+        match (*old).state {
+            State::Running if old != idle => {
+                (*old).state = State::Ready;
+                s.ready.push(old);
+            }
+            State::Dead => s.dead.push(old),
+            _ => {}
+        }
+        let next = s.ready.pop().unwrap_or(idle);
+        if old != next {
+            s.switches += 1;
+            if next == idle {
+                s.idles += 1;
+            }
+        }
+        (*next).state = State::Running;
+        (*next).left = QUANTUM;
+        s.current = next;
+        (*next).context
+    })
+}
+
+static TURN: AtomicU32 = AtomicU32::new(0);
+fn spin(id: u32) {
+    for round in 0..4 {
+        let expected = round * 2 + id;
+        while TURN.load(SeqCst) != expected {
+            core::hint::spin_loop();
+        }
+        TURN.store(expected + 1, SeqCst);
+    }
+    if id == 1 {
+        write("Preempt OK\n");
+    }
+}
+extern "C" fn first() {
+    spin(0);
+}
+extern "C" fn second() {
+    spin(1);
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn preemption_test() {
+    for entry in [first as Entry, second] {
+        scheduler_add_task(create(b"cpu", entry, 1, STACK));
+    }
+}

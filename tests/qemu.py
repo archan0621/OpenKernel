@@ -8,9 +8,11 @@ from pathlib import Path
 
 def baseline(trace):
     boot, _, demo = trace.partition("DEMO\n")
-    if "Task return OK" not in demo or "Reaped OK" not in demo:
+    if "Task return OK" not in demo or demo.count("Reaped OK") < 3 or "Preempt OK" not in demo:
         return "task return and cleanup"
-    demo = demo.replace("Task return OK", "").replace("Reaped OK", "")
+    if "." not in demo.rsplit("Reaped OK", 1)[1]:
+        return "heartbeat after idle"
+    demo = demo.replace("Task return OK", "").replace("Reaped OK", "").replace("Preempt OK", "")
     for marker in ("Boot map OK", "Page balance OK", "Allocated 3 pages", "Freed 3 pages", "Physical address lookup successful",
                    "Successfully unmapped page", "Box release OK", "Allocated 8192 bytes", "Heap reuse OK",
                    "Double free correctly detected", "Queue OK"):

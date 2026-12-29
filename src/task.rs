@@ -56,11 +56,7 @@ static mut IDLE: Task = Task {
     cpu: 0,
 };
 static mut PID: u32 = 0;
-unsafe extern "C" {
-    fn scheduler_get_current_task() -> *mut Task;
-    fn scheduler_unblock_task(t: *mut Task);
-    fn scheduler_sleep_current_task(n: u32);
-}
+use crate::scheduler::*;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn task_get_kernel_task() -> *mut Task {
@@ -69,16 +65,7 @@ pub extern "C" fn task_get_kernel_task() -> *mut Task {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn task_get_current() -> *mut Task {
-    // SAFETY: C owns the current slot until the scheduler port.
-    unsafe { scheduler_get_current_task() }
-}
-
-#[unsafe(no_mangle)]
-extern "C" fn task_set_state(t: *mut Task, s: State) {
-    // SAFETY: caller owns the new task before enqueue.
-    unsafe {
-        (*t).state = s;
-    }
+    scheduler_get_current_task()
 }
 
 #[unsafe(no_mangle)]
@@ -89,6 +76,7 @@ extern "C" fn task_init() {
 }
 
 extern "C" fn entry_probe() {
+    task_yield();
     write("Task return OK\n");
 }
 #[unsafe(no_mangle)]
@@ -187,18 +175,11 @@ extern "C" fn task_print_info(t: *mut Task) {
 }
 #[unsafe(no_mangle)]
 extern "C" fn task_unblock(t: *mut Task) {
-    // SAFETY: C channel removed the waiter before handing it to the scheduler.
-    unsafe {
-        scheduler_unblock_task(t);
-    }
+    scheduler_unblock_task(t);
 }
 #[unsafe(no_mangle)]
 extern "C" fn task_sleep_ticks(n: u32) {
-    // SAFETY: running task, scheduler initialized; zero means yield.
-    unsafe {
-        scheduler_sleep_current_task(n);
-    }
-    pc::cpu_idle();
+    scheduler_sleep_current_task(n);
 }
 #[unsafe(no_mangle)]
 extern "C" fn task_yield() {
