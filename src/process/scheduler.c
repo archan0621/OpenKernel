@@ -1,4 +1,7 @@
 #include "process/scheduler.h"
+#include <stddef.h>
+_Static_assert(TASK_BLOCKED == 2 && TASK_TERMINATED == 3, "Rust task state ABI");
+_Static_assert(sizeof(task_struct_t)==92 && offsetof(task_struct_t, next)==76 && offsetof(task_struct_t, esp)==40, "Rust task ABI");
 #include "process/task.h"
 #include "arch/x86/idt.h"
 #include "drivers/console/console.h"
