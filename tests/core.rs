@@ -10,3 +10,5 @@ mod multiboot;
 pub mod pages;
 #[path = "../src/arch/x86/pc.rs"]
 mod pc;
+#[path = "../src/time.rs"]
+mod time;

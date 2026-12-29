@@ -36,9 +36,10 @@ static void hlt_loop(void) {
 }
 
 static void kernel_idle_loop(void) {
+    extern void cpu_idle(void);
     for (;;) {
         scheduler_reap_terminated_tasks();
-        __asm__ __volatile__("sti; hlt");
+        cpu_idle();
     }
 }
 

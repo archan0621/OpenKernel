@@ -485,10 +485,8 @@ void scheduler_print_status(void) {
 // 반환값: 새로운 esp (태스크 전환 시) 또는 원래 esp (전환 안함)
 uint32_t scheduler_irq_handler(void* frame_ptr) {
     struct interrupt_frame* frame = (struct interrupt_frame*)frame_ptr;
-    // EOI 전송 (IRQ0은 master PIC)
-    __asm__ __volatile__("outb %%al, $0x20" : : "a"(0x20));
-    
-    scheduler_ticks++;
+    extern uint32_t pc_timer_event(void);
+    scheduler_ticks = pc_timer_event();
     
     if (!current_task) {
         // 스택 포인터는 frame 자체를 가리킴

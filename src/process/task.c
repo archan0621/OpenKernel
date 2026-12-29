@@ -1,3 +1,4 @@
+extern void cpu_idle(void);
 #include "process/task.h"
 #include "process/scheduler.h"
 #include "mem/kmalloc.h"
@@ -20,7 +21,7 @@ static void task_wait_until_running(void) {
     }
 
     for (;;) {
-        __asm__ __volatile__("sti; hlt");
+        cpu_idle();
 
         if (scheduler_get_current_task() == task && task->state == TASK_RUNNING) {
             return;
@@ -92,22 +93,9 @@ void task_sleep_ticks(uint32_t ticks) {
     task_wait_until_running();
 }
 
+extern uint32_t sleep_ticks(uint32_t ms);
 void task_sleep_ms(uint32_t ms) {
-    if (ms == 0) {
-        task_yield();
-        return;
-    }
-
-    uint32_t seconds = ms / 1000;
-    uint32_t remainder = ms % 1000;
-    uint32_t ticks = seconds * SCHEDULER_TIMER_HZ;
-    ticks += (remainder * SCHEDULER_TIMER_HZ + 999) / 1000;
-
-    if (ticks == 0) {
-        ticks = 1;
-    }
-
-    task_sleep_ticks(ticks);
+    task_sleep_ticks(sleep_ticks(ms));
 }
 
 void task_block(void) {
@@ -128,7 +116,7 @@ void task_exit(void) {
     }
 
     for (;;) {
-        __asm__ __volatile__("sti; hlt");
+        cpu_idle();
     }
 }
 
