@@ -6,31 +6,10 @@
 #include "mem/kmalloc.h"
 #include "process/task.h"
 #include "process/scheduler.h"
-#include "process/channel.h"
 #include "arch/x86/gdt.h"
 #include "arch/x86/idt.h"
 
 extern uint32_t rust_boot(uint32_t magic, uint32_t panic_test, const void *info);
-#define CHANNEL_BURST_MESSAGES (CHANNEL_QUEUE_CAPACITY + 4u)
-
-static channel_t* ipc_request_channel = 0;
-
-#ifdef KERNEL_TEST
-static bool check_queue(channel_t *queue) {
-    channel_message_t msg = { .type = 1 };
-    if (channel_try_recv(queue, &msg)) return false;
-    for (unsigned i = 0; i < CHANNEL_QUEUE_CAPACITY; ++i) {
-        msg.value = i;
-        if (!channel_try_send(queue, &msg)) return false;
-    }
-    if (channel_try_send(queue, &msg)) return false;
-    for (unsigned i = 0; i < CHANNEL_QUEUE_CAPACITY; ++i) {
-        if (!channel_try_recv(queue, &msg) || msg.value != i) return false;
-    }
-    return !channel_try_recv(queue, &msg);
-}
-#endif
-
 static void hlt_loop(void) {
     for(;;) __asm__ __volatile__("hlt");
 }
@@ -44,75 +23,6 @@ static void kernel_idle_loop(void) {
 }
 
 extern void console_putu32(uint32_t value);
-
-static uint32_t current_task_pid(void) {
-    task_struct_t* current = task_get_current();
-    return current ? current->pid : 0;
-}
-
-static void channel_producer_task(void) {
-    uint32_t value = 0;
-
-    for (;;) {
-        for (uint32_t i = 0; i < CHANNEL_BURST_MESSAGES; i++) {
-            value++;
-
-            channel_message_t request = {
-                .type = 1,
-                .sender_pid = current_task_pid(),
-                .value = value,
-            };
-
-            if (channel_try_send(ipc_request_channel, &request)) {
-                console_putc('S');
-            } else {
-                console_putc('F');
-
-                if (channel_send(ipc_request_channel, &request)) {
-                    console_putc('S');
-                } else {
-                    console_putc('!');
-                }
-            }
-        }
-
-        task_sleep_ticks(80);
-    }
-}
-
-static void channel_consumer_loop(char label) {
-    for (;;) {
-        channel_message_t request;
-
-        if (!channel_try_recv(ipc_request_channel, &request)) {
-            console_putc('E');
-
-            if (!channel_recv(ipc_request_channel, &request)) {
-                task_yield();
-                continue;
-            }
-        }
-
-        console_putc(label);
-        console_putc((char)('0' + (request.value % 10)));
-        task_sleep_ticks(12);
-    }
-}
-
-static void channel_consumer_a_task(void) {
-    channel_consumer_loop('a');
-}
-
-static void channel_consumer_b_task(void) {
-    channel_consumer_loop('b');
-}
-
-static void channel_heartbeat_task(void) {
-    for (;;) {
-        console_putc('.');
-        task_sleep_ticks(50);
-    }
-}
 
 void kernel_main(uint32_t magic, void* mbinfo) {
     if (magic != MB2_MAGIC)
@@ -293,78 +203,11 @@ void kernel_main(uint32_t magic, void* mbinfo) {
     console_puts("\n[SCHEDULER] Initializing scheduler...\n");
     scheduler_init();
 
-    // Initialize local Channel IPC
-    console_puts("\n[CHANNEL] Initializing local IPC...\n");
-    channel_init();
-
-    ipc_request_channel = channel_create();
-    if (!ipc_request_channel) {
-        console_puts("[CHANNEL] Failed to create IPC demo channels\n");
-        hlt_loop();
-    }
-
-    console_puts("[CHANNEL] Created request channel #");
-    console_putu32(channel_get_id(ipc_request_channel));
-    console_puts("\n");
-    
-    // Test: Task scheduling and local Channel IPC
-    console_puts("[CHANNEL] Starting producer/consumer backpressure demo...\n");
-    
-    task_struct_t* producer = task_create("producer", channel_producer_task, 1);
-    task_struct_t* consumer_a = task_create("consumerA", channel_consumer_a_task, 1);
-    task_struct_t* consumer_b = task_create("consumerB", channel_consumer_b_task, 1);
-    task_struct_t* heartbeat = task_create("heartbeat", channel_heartbeat_task, 1);
-    
-    if (producer && consumer_a && consumer_b && heartbeat) {
-        console_puts("[SCHEDULER] Created 4 tasks successfully\n");
-        
-        // 태스크 정보 출력
-        console_puts("\n[SCHEDULER] Task information:\n");
-        task_print_info(scheduler_get_current_task());
-        task_print_info(producer);
-        task_print_info(consumer_a);
-        task_print_info(consumer_b);
-        task_print_info(heartbeat);
-        
-        // 스케줄러에 추가
-        console_puts("\n[SCHEDULER] Adding tasks to scheduler...\n");
-        scheduler_add_task(consumer_a);
-        scheduler_add_task(consumer_b);
-        scheduler_add_task(producer);
-        scheduler_add_task(heartbeat);
+    extern void demo_start(uint32_t test);
 #ifdef KERNEL_TEST
-        extern task_struct_t *return_probe(void);
-        scheduler_add_task(return_probe());
-        extern void preemption_test(void);
-        preemption_test();
+    demo_start(1);
+#else
+    demo_start(0);
 #endif
-        
-        // 스케줄러 상태 출력
-        console_puts("\n");
-
-        
-        console_puts("\n[SCHEDULER] Tasks are ready. Enabling timer IRQ0...\n");
-        console_puts("[CHANNEL] Output should show try empty(E), try full(F), send(S), consumer(a/b), and heartbeat(.).\n");
-
-#ifdef KERNEL_TEST
-        if (!check_queue(ipc_request_channel)) hlt_loop();
-        console_puts("Queue OK\nDEMO\n");
-#endif
-        idt_enable_interrupts();
-        kernel_idle_loop();
-    }
-    
-    // Test: Put string
-    console_puts("\nHello World!\n");
-    console_puts("Console test: ");
-    console_putc('O');
-    console_putc('K');
-    console_puts("\n");
-    console_puts("Tab test:\tTabbed text\n");
-    console_puts("Multiple lines:\n");
-    console_puts("Line 1\n");
-    console_puts("Line 2\n");
-    console_puts("Line 3\n");
-
-    hlt_loop();
+    kernel_idle_loop();
 }

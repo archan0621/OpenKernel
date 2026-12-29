@@ -1,0 +1,79 @@
+use crate::{
+    channel::*,
+    console::{Output, write},
+    pc,
+    scheduler::*,
+    task::*,
+};
+use core::fmt::Write;
+
+static REQUEST: Channel = Channel::new();
+
+extern "C" fn producer() {
+    let mut value = 0u32;
+    // SAFETY: PID never changes over the current task lifetime.
+    let sender = unsafe { (*task_get_current()).pid };
+    loop {
+        for _ in 0..20 {
+            value = value.wrapping_add(1);
+            let m = Message {
+                kind: 1,
+                sender,
+                value,
+            };
+            if !REQUEST.try_send(m) {
+                write("F");
+                REQUEST.send(m);
+            }
+            write("S");
+        }
+        task_sleep_ticks(80);
+    }
+}
+fn consume(label: char) {
+    loop {
+        let (m, sequence) = REQUEST.try_recv().unwrap_or_else(|| {
+            write("E");
+            REQUEST.recv()
+        });
+        assert_eq!(m.value, sequence);
+        if sequence == 40 {
+            pc::critical(|| write("FIFO 40 OK\n"));
+        }
+        assert_eq!(m.kind, 1);
+        assert_ne!(m.sender, 0);
+        let _ = write!(Output, "{label}{}", m.value % 10);
+        task_sleep_ticks(12);
+    }
+}
+extern "C" fn a() {
+    consume('a');
+}
+extern "C" fn b() {
+    consume('b');
+}
+extern "C" fn heartbeat() {
+    loop {
+        write(".");
+        task_sleep_ticks(50);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn demo_start(test: u32) {
+    check();
+    for (label, func) in [
+        ("consumerA", a as Entry),
+        ("consumerB", b),
+        ("producer", producer),
+        ("heartbeat", heartbeat),
+    ] {
+        scheduler_add_task(create(label.as_bytes(), func, 1, STACK));
+    }
+    if test != 0 {
+        scheduler_add_task(return_probe());
+        preemption_test();
+    }
+    write("Queue OK\nDEMO\n");
+    pc::cpu_idle();
+}
