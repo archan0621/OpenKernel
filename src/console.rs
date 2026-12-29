@@ -1,8 +1,10 @@
+#[cfg(any(test, target_arch = "x86"))]
 pub struct Screen<const W: usize, const H: usize> {
     cells: [[u8; W]; H],
     x: usize,
     y: usize,
 }
+#[cfg(any(test, target_arch = "x86"))]
 impl<const W: usize, const H: usize> Screen<W, H> {
     pub const fn new() -> Self {
         Self {
@@ -41,16 +43,22 @@ impl<const W: usize, const H: usize> Screen<W, H> {
 
 #[cfg(not(test))]
 mod output {
+    #[cfg(target_arch = "x86")]
     use super::Screen;
-    use crate::pc;
+    use crate::platform;
+    #[cfg(target_arch = "x86")]
     use core::fmt::Write;
+    #[cfg(target_arch = "x86")]
     static mut SCREEN: Screen<80, 25> = Screen::new();
 
     fn console_putc(b: u8) {
-        pc::critical(|| {
-            pc::serial(b);
+        platform::critical(|| {
+            platform::serial(b);
+            #[cfg(target_arch = "x86")]
             // SAFETY: interrupts masked on the sole CPU; faults use serial directly.
-            unsafe { (*(&raw mut SCREEN)).put(b, pc::draw) }
+            unsafe {
+                (*(&raw mut SCREEN)).put(b, platform::draw)
+            }
         });
     }
 
@@ -59,7 +67,9 @@ mod output {
             console_putc(b);
         }
     }
+    #[cfg(target_arch = "x86")]
     pub struct Output;
+    #[cfg(target_arch = "x86")]
     impl Write for Output {
         fn write_str(&mut self, s: &str) -> core::fmt::Result {
             write(s);

@@ -1,4 +1,4 @@
-use crate::{console::write, heap::*, pc};
+use crate::{console::write, heap::*, platform};
 use core::{mem::size_of, ptr::null_mut};
 pub type Entry = fn();
 pub const STACK: usize = 16384;
@@ -90,7 +90,7 @@ pub fn create(name: &[u8], entry: Entry, priority: u32, size: usize) -> *mut Tas
     let n = name.len().min(31);
     label[..n].copy_from_slice(&name[..n]);
     // SAFETY: single CPU serialized ID assignment.
-    let pid = pc::critical(|| unsafe {
+    let pid = platform::critical(|| unsafe {
         PID += 1;
         PID
     });
@@ -128,12 +128,12 @@ fn task_exit() -> ! {
     let t = task_get_current();
     assert_ne!(t, task_get_kernel_task());
     // SAFETY: this task owns its state until the next timer switch.
-    pc::critical(|| unsafe {
+    platform::critical(|| unsafe {
         (*t).state = State::Dead;
         (*t).left = 0;
     });
     loop {
-        pc::cpu_idle();
+        platform::cpu_idle();
     }
 }
 

@@ -1,6 +1,31 @@
 ARCH ?= x86
 PLATFORM ?= pc
 BUILD_DIR = build
+MODE ?= 0
+.PHONY: all clean rebuild run test FORCE unit
+all:
+ifeq ($(ARCH)-$(PLATFORM),arm64-qemu_virt)
+BUILD_DIR = build/arm64
+TARGET = aarch64-unknown-none-softfloat
+TOOLS = $(shell rustc --print sysroot)/lib/rustlib/$(shell rustc -vV | sed -n 's/^host: //p')/bin
+QEMU = qemu-system-aarch64 -machine virt,gic-version=2 -cpu cortex-a53 -smp 1 -m 128M
+all: $(BUILD_DIR)/kernel.bin
+
+$(BUILD_DIR)/kernel.bin: FORCE
+	mkdir -p $(BUILD_DIR)
+	cargo build --locked --release --target $(TARGET)
+	$(TOOLS)/rust-lld -flavor gnu -T arm64.ld --gc-sections --defsym=mode=$(MODE) -o $(BUILD_DIR)/kernel.elf target/$(TARGET)/release/libopenkernel.a
+	$(TOOLS)/llvm-objcopy -O binary $(BUILD_DIR)/kernel.elf $@
+
+run: all
+	$(QEMU) -nographic -kernel $(BUILD_DIR)/kernel.bin
+
+test: unit
+	$(MAKE) BUILD_DIR=build/arm64/test MODE=1
+	python3 tests/qemu.py build/arm64/test/kernel.bin arm
+	$(MAKE) BUILD_DIR=build/arm64/panic MODE=2
+	python3 tests/qemu.py build/arm64/panic/kernel.bin arm-panic
+else ifeq ($(ARCH)-$(PLATFORM),x86-pc)
 NASM = nasm
 LD = x86_64-elf-ld
 GRUB_MKRESCUE = i686-elf-grub-mkrescue
@@ -9,9 +34,6 @@ ISO = $(BUILD_DIR)/archanOS.iso
 ELF = $(BUILD_DIR)/kernel.elf
 RUST_LIB = target/i386/release/libopenkernel.a
 OBJS = $(addprefix $(BUILD_DIR)/,boot.o gdt_flush.o idt_flush.o isr.o irq.o)
-MODE ?= 0
-
-.PHONY: all clean rebuild run test FORCE unit
 all: $(ISO)
 
 $(BUILD_DIR)/%.o: src/arch/x86/%.asm
@@ -37,10 +59,6 @@ $(ISO): $(ELF) res/grub.cfg
 run: all
 	$(QEMU) -cdrom $(ISO) -no-reboot -no-shutdown -serial stdio
 
-unit:
-	@mkdir -p build
-	rustc --edition=2024 --test tests/core.rs -o build/unit
-	build/unit
 
 test: unit
 	$(MAKE) BUILD_DIR=build/test MODE=1
@@ -51,6 +69,15 @@ test: unit
 	python3 tests/qemu.py build/fault/archanOS.iso fault
 	$(MAKE) BUILD_DIR=build/page MODE=4
 	python3 tests/qemu.py build/page/archanOS.iso page
+
+else
+$(error Unsupported ARCH/PLATFORM)
+endif
+
+unit:
+	@mkdir -p build
+	rustc --edition=2024 --test tests/core.rs -o build/unit
+	build/unit
 
 clean:
 	rm -rf build

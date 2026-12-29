@@ -63,7 +63,7 @@ fn wraparound() {
 #[cfg(not(test))]
 mod runtime {
     use super::*;
-    use crate::{pc, scheduler::*, task::task_get_current};
+    use crate::{platform, scheduler::*, task::task_get_current};
     use core::cell::UnsafeCell;
     struct State {
         sequence: u32,
@@ -95,7 +95,7 @@ mod runtime {
 
         fn transfer(&self, input: Option<Message>, wait: bool) -> Option<(Message, u32)> {
             loop {
-                let result = pc::critical(|| {
+                let result = platform::critical(|| {
                     // SAFETY: exclusive until IRQ restoration; never held across idle.
                     let s = unsafe { &mut *self.0.get() };
                     let (result, blocked, wake) = if let Some(m) = input {
@@ -125,7 +125,7 @@ mod runtime {
                 if result.is_some() || !wait {
                     return result;
                 }
-                pc::cpu_idle();
+                platform::cpu_idle();
             }
         }
         pub fn try_send(&self, m: Message) -> bool {

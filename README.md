@@ -1,5 +1,15 @@
 # Open Kernel
 
+## QEMU virt
+
+Use `make ARCH=arm64 PLATFORM=qemu_virt`, append `run` or `test`.
+The default `make`, `make run` and `make test` select x86 PC.
+Use QEMU system emulation, one Cortex-A53, GICv2, 128 MiB, no firmware.
+QEMU loads the raw image at 0x40080000 in EL1 with the DTB in x0.
+Entry masks exceptions, clears BSS, sets a 16-byte aligned 64 KiB
+stack and passes x0, the link-time mode and CurrentEL to Rust.
+The early serial driver uses the virt PL011 at 0x09000000.
+
 ## Migration baseline
 
 The i386 directory is permanent. Its 4 KiB child tables are owned by

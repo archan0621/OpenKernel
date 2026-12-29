@@ -1,4 +1,4 @@
-use crate::{console::write, pc, task::*};
+use crate::{console::write, platform, task::*};
 use core::{
     ptr::null_mut,
     sync::atomic::{AtomicU32, Ordering::SeqCst},
@@ -71,7 +71,7 @@ static mut S: Scheduler = Scheduler {
 
 fn with<R>(f: impl FnOnce(&mut Scheduler) -> R) -> R {
     // SAFETY: single CPU. Callbacks never re-enter or suspend the scheduler.
-    pc::critical(|| unsafe { f(&mut *(&raw mut S)) })
+    platform::critical(|| unsafe { f(&mut *(&raw mut S)) })
 }
 pub fn scheduler_init() {
     with(|s| s.current = task_get_kernel_task());
@@ -124,7 +124,7 @@ pub fn scheduler_sleep_current_task(ticks: u32) {
             s.sleep.push(t);
         }
     });
-    pc::cpu_idle();
+    platform::cpu_idle();
 }
 
 pub fn schedule(frame: usize, now: u32) -> usize {
