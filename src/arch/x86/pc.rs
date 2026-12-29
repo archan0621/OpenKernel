@@ -20,6 +20,44 @@ pub fn layout(fb: Option<Framebuffer>) -> Option<(usize, usize)> {
 
 #[cfg(not(test))]
 mod hw {
+    pub fn timer_init() {
+        // Remap both PICs and unmask only IRQ0. PIT channel 0, square wave.
+        for (port, value) in [
+            (0x20, 0x11),
+            (0xa0, 0x11),
+            (0x21, 32),
+            (0xa1, 40),
+            (0x21, 4),
+            (0xa1, 2),
+            (0x21, 1),
+            (0xa1, 1),
+            (0x21, 0xfe),
+            (0xa1, 0xff),
+        ] {
+            out(port, value);
+        }
+        let divisor = 1193182u32 / 100;
+        out(0x43, 0x36);
+        out(0x40, divisor as u8);
+        out(0x40, (divisor >> 8) as u8);
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn pc_timer_event() -> u32 {
+        out(0x20, 0x20);
+        let tick = crate::time::tick();
+        if tick == 1 {
+            assert_eq!(crate::time::elapsed(), 10);
+        }
+        tick as u32
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn cpu_idle() {
+        // SAFETY: IF is enabled by contract on return. STI defers IRQs
+        // through HLT so a pending event cannot slip between them.
+        unsafe {
+            asm!("cli; sti; hlt");
+        }
+    }
     use core::arch::asm;
     static mut DISPLAY: Option<(usize, usize)> = None;
 
