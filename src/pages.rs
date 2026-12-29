@@ -119,6 +119,36 @@ mod runtime {
 pub use runtime::*;
 
 #[test]
+fn clipped_reservations_and_failed_release() {
+    let mut map = BootInfo::new();
+    assert!(map.add(u64::MAX - 1, 2, true).is_none());
+    map.add(0x1000, 0x4000, true).unwrap();
+    map.add(0x2fff, 2, false).unwrap();
+    map.add(0x1000, 0x4000, true).unwrap();
+    let mut pages = Pages::<4>::new(0x1000);
+    pages.init(&map);
+    assert_eq!(pages.free, 2);
+    assert_eq!(pages.take(0), None);
+    assert_eq!(pages.take(2), None);
+    for addr in [0x1000, 0x4000] {
+        assert_eq!(pages.take(1).unwrap().address(), Some(addr));
+    }
+    assert_eq!(pages.take(1), None);
+    for (addr, n) in [
+        (0, 1),
+        (0x2000, 1),
+        (0x4000, usize::MAX),
+        (0x4000, 0),
+        (0x5000, 1),
+    ] {
+        assert!(!pages.release(addr, n));
+    }
+    assert_eq!(pages.free, 0);
+    assert!(pages.release(0x1000, 1) && pages.release(0x4000, 1));
+    assert_eq!(pages.free, pages.total);
+}
+
+#[test]
 fn holes_and_exhaustion() {
     let mut map = BootInfo::new();
     map.add(8193, 1, false).unwrap();

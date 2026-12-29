@@ -106,6 +106,7 @@ fn check_heap() {
     let y = kmalloc(64);
     let z = kmalloc(64);
     assert_eq!(x, a);
+    assert!(!y.is_null() && !z.is_null());
     assert!(kfree(y) && kfree(x) && kfree(z));
     let merged = kmalloc(192);
     assert_eq!(merged, x);

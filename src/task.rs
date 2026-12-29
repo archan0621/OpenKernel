@@ -66,6 +66,7 @@ pub fn task_get_current() -> *mut Task {
 pub fn task_init() {
     let before = kmalloc_used_bytes();
     assert!(create(b"failure", entry_probe, 1, usize::MAX).is_null());
+    assert!(create(b"tiny", entry_probe, 1, STACK - 1).is_null());
     assert_eq!(before, kmalloc_used_bytes());
 }
 

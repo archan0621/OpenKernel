@@ -127,6 +127,35 @@ mod runtime {
 pub use runtime::*;
 
 #[test]
+fn metadata_exhaustion_and_overflow() {
+    let mut heap = Heap::new();
+    assert_eq!(heap.take(1, 1), None);
+    heap.arena = Span {
+        start: 4096,
+        end: 12288,
+    };
+    for i in 0..256 {
+        assert_eq!(heap.take(1, 16), Some(4096 + i * 16));
+    }
+    assert_eq!(heap.take(1, 1), None);
+    assert_eq!(heap.used(), 256);
+    assert!(heap.release(8192 - 16));
+    assert_eq!(heap.take(16, 16), Some(8192 - 16));
+    assert_eq!(heap.used(), 271);
+    for i in (0..256).rev() {
+        assert!(heap.release(4096 + i * 16));
+    }
+    assert_eq!(heap.used(), 0);
+    heap.arena = Span {
+        start: usize::MAX - 7,
+        end: usize::MAX,
+    };
+    assert_eq!(heap.take(1, 16), None);
+    assert_eq!(heap.take(8, 1), None);
+    assert_eq!(heap.count, 0);
+}
+
+#[test]
 fn layouts_and_coalescing() {
     let mut heap = Heap::new();
     heap.arena = Span {
