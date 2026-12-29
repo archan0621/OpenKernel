@@ -144,6 +144,13 @@ mod runtime {
             // SAFETY: the IRQ mask excludes concurrent channel transitions.
             platform::critical(|| unsafe { (*self.0.get()).wakes })
         }
+        pub fn drained(&self) -> bool {
+            // SAFETY: local IRQs exclude changes to all three queues.
+            platform::critical(|| unsafe {
+                let state = &*self.0.get();
+                state.ring.len == 0 && state.senders.empty() && state.receivers.empty()
+            })
+        }
         pub fn send(&self, m: Message) {
             self.transfer(Some(m), true);
         }

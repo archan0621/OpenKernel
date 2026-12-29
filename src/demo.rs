@@ -139,6 +139,52 @@ fn stress() {
     );
 }
 
+fn channel_stress() {
+    use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
+    static PIPE: Channel = Channel::new();
+    // Consumers may be preempted after dequeue. Record by dequeue sequence
+    // and check each producer's order only once both consumers have exited.
+    static RECEIVED: [AtomicU32; 1024] = [const { AtomicU32::new(0) }; 1024];
+    fn send(sender: u32) {
+        for value in 1..=512 {
+            PIPE.send(Message {
+                kind: 7,
+                sender,
+                value,
+            });
+        }
+    }
+    fn receive() {
+        for _ in 0..512 {
+            let (m, seq) = PIPE.recv();
+            assert!(m.kind == 7 && m.sender < 2 && (1..=512).contains(&m.value));
+            let record = m.sender * 1024 + m.value;
+            assert_eq!(RECEIVED[seq as usize - 1].swap(record, Relaxed), 0);
+        }
+    }
+    let before = crate::heap::kmalloc_used_bytes();
+    begin_measurement();
+    for entry in [receive as Entry, receive, || send(0), || send(1)] {
+        scheduler_add_task(create(b"ipc", entry, 1, STACK));
+    }
+    crate::traps::switch();
+    reap_previous();
+    assert_eq!(reaped(), 4);
+    assert_eq!(crate::heap::kmalloc_used_bytes(), before);
+    assert!(PIPE.drained());
+    let mut counts = [0u32; 2];
+    for slot in &RECEIVED {
+        let record = slot.load(Relaxed);
+        let count = &mut counts[(record / 1024) as usize];
+        *count += 1;
+        assert_eq!(record % 1024, *count);
+    }
+    assert_eq!(counts, [512, 512]);
+    let [send, recv] = PIPE.wake_counts();
+    assert!(send > 1 && recv > 1);
+    let _ = writeln!(Output, "IPC 1024 OK sender={send} receiver={recv}");
+}
+
 fn producer() {
     let mut value = 0u32;
     // SAFETY: PID never changes over the current task lifetime.
@@ -209,6 +255,7 @@ pub fn demo_start(test: u32) {
         stress();
         begin_measurement();
         reclamation_stress();
+        channel_stress();
     }
     begin_measurement();
     for (label, func) in [

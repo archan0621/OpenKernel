@@ -8,6 +8,8 @@ from pathlib import Path
 
 def baseline(trace):
     boot, _, demo = trace.partition("DEMO\n")
+    if "IPC 1024 OK" not in boot:
+        return "multi-producer stress"
     if "FIFO 40 OK" not in demo:
         return "two complete bursts"
     stats = re.search(r"STATS ticks=(\d+) switches=(\d+) wakes=(\d+) idles=(\d+) sender=(\d+) receiver=(\d+)", demo)

@@ -50,6 +50,10 @@ impl Queue {
         }
         Some(t)
     }
+    pub fn empty(&self) -> bool {
+        assert_eq!(self.head.is_null(), self.tail.is_null());
+        self.head.is_null()
+    }
 }
 struct Scheduler {
     ready: Queue,
