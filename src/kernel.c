@@ -335,11 +335,13 @@ void kernel_main(uint32_t magic, void* mbinfo) {
 #ifdef KERNEL_TEST
         extern task_struct_t *return_probe(void);
         scheduler_add_task(return_probe());
+        extern void preemption_test(void);
+        preemption_test();
 #endif
         
         // 스케줄러 상태 출력
         console_puts("\n");
-        scheduler_print_status();
+
         
         console_puts("\n[SCHEDULER] Tasks are ready. Enabling timer IRQ0...\n");
         console_puts("[CHANNEL] Output should show try empty(E), try full(F), send(S), consumer(a/b), and heartbeat(.).\n");
