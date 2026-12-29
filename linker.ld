@@ -13,7 +13,7 @@ SECTIONS {
   kernel_start = .;
 
   .multiboot : {
-    *(.multiboot)
+    KEEP(*(.multiboot))
   } :text
 
   .text : {

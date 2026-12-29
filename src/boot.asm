@@ -27,10 +27,14 @@ global _start
 _start:
     ; 스택 설정
     mov esp, 0x900000
+    cld
+    sub esp, 8
 
     push ebx        ; mb_info
     push eax        ; magic
 
+    test esp, 15
+    jnz .hang
     call kernel_main
 
 .hang:
