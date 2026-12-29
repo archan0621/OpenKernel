@@ -42,15 +42,40 @@ exception and unmapped-read boots. The normal test requires two bursts
 of 20 ordered messages, a 16-slot queue, both wait paths, preemption
 and progress after idle. It also checks a deliberately removed marker.
 Serial logs under `build/**/*.log` are collected by CI even on failure.
-Before the demo, the regression boot runs 256 request/reply exchanges,
-checks immediate handoff and verifies both stacks are reclaimed.
-STATS excludes this stress phase and samples timer events, switches, wakeups, transitions to idle and
+Before the demo, the regression boot checks 64 solo yields under nested
+IRQ masks, 256 request/reply exchanges, 32 short tasks under continuous
+CPU load and 1,024 transfers between two producers and two consumers.
+The latter records messages by dequeue position, not console order.
+STATS excludes these probes and samples timer events, switches, wakeups, transitions to idle and
 channel wakes at dequeue 40; exact interleaving is not a contract.
 The 100 Hz tick preserves the ten-tick quantum. Heap capacity is 256 KiB
 and 256 live spans. Yield, sleep, channel waits and exit switch via
 INT 48 or SVC 0 without acknowledging a timer or charging a tick.
 Only the idle task waits for an interrupt when no work is ready.
 There is no SMP synchronization.
+
+## Task lifetime
+
+Only the selected task runs. Idle is static and never linked. A task
+can own one set of intrusive links: ready, sleeping, channel waiter or
+retired. The channel registers the waiter and blocks it under one IRQ
+mask. Its mutable borrow ends before the trap. A wake detaches a waiter
+before enqueuing it as ready. No shared scheduler borrow spans a switch.
+
+Exit retires the current task but cannot release its active 16 KiB stack.
+At the next scheduler entry, the previous return from interrupt has
+completed on another stack. Reclaim at most one earlier retiree before
+selecting the next task. Each entry can retire at most one, so a backlog
+cannot grow. Idle also performs this step when it resumes. This avoids
+an extra worker or timer. Reclamation includes two checked frees, each
+bounded by the fixed 256-entry heap. No serial output occurs in the reaper.
+
+The i386 path restores IF via IRET; EL1 restores DAIF via SPSR and ERET.
+Local mask restoration is per suspended stack. Timer IRQs alone advance
+the clock. Elapsed time counts delivered events in 10 ms units and cannot
+compensate for missed or delayed interrupts. Zero ticks yields; positive
+sleeps are limited to 2,147,483,647 ticks for signed modular comparisons.
+The sleep queue is still scanned on each tick.
 
 ## QEMU virt
 
@@ -91,8 +116,7 @@ page zero is deliberately absent instead of a failed identity map.
 Unsafe boundaries: NASM enters with DF clear, IRQs masked and ESP
 aligned before calls. Interrupt stubs save segment and general registers
 and normalize error codes into a 68-byte ring-zero frame. Rust returns
-a live frame pointer for IRET. Task stacks are 16 KiB and only idle
-reaps detached tasks. The single CPU masks IRQs while accessing queues,
+a live frame pointer for IRET. The single CPU masks IRQs while accessing queues,
 allocator metadata and console state. Page table and device writes use
 volatile pointers. No SIMD context or userspace is supported.
 
