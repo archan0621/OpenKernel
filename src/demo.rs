@@ -1,7 +1,7 @@
 use crate::{
     channel::*,
     console::{Output, write},
-    pc,
+    platform,
     scheduler::*,
     task::*,
 };
@@ -38,7 +38,7 @@ fn consume(label: char) {
         });
         assert_eq!(m.value, sequence);
         if sequence == 40 {
-            pc::critical(|| write("FIFO 40 OK\n"));
+            platform::critical(|| write("FIFO 40 OK\n"));
         }
         assert_eq!(m.kind, 1);
         assert_ne!(m.sender, 0);
@@ -74,5 +74,5 @@ pub fn demo_start(test: u32) {
         preemption_test();
     }
     write("Queue OK\nDEMO\n");
-    pc::cpu_idle();
+    platform::cpu_idle();
 }

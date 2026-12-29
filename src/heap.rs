@@ -69,7 +69,7 @@ impl Heap {
 #[cfg(not(test))]
 mod runtime {
     use super::*;
-    use crate::{console::write, pages::*, pc::critical};
+    use crate::{console::write, pages::*, platform::critical};
     use alloc::boxed::Box;
     use core::alloc::GlobalAlloc;
 

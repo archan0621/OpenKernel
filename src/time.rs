@@ -28,7 +28,7 @@ pub fn tick() -> u64 {
 #[cfg(not(test))]
 pub fn elapsed() -> u64 {
     // SAFETY: masking local interrupts excludes the only writer.
-    crate::pc::critical(|| unsafe { (*(&raw const CLOCK)).elapsed() })
+    crate::platform::critical(|| unsafe { (*(&raw const CLOCK)).elapsed() })
 }
 
 #[test]

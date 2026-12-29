@@ -1,4 +1,5 @@
 [toolchain]
 channel = "nightly-2025-11-15"
 profile = "minimal"
+targets = ["aarch64-unknown-none-softfloat"]
 components = ["rust-src", "rustfmt", "llvm-tools-preview"]

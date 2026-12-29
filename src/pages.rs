@@ -84,7 +84,7 @@ impl<const N: usize> Pages<N> {
 #[cfg(not(test))]
 mod runtime {
     use super::*;
-    use crate::pc::critical;
+    use crate::platform::critical;
     // Limit allocation to the low 128 MiB direct map.
     static mut POOL: Pages<32768> = Pages::new(0);
     fn with<R>(f: impl FnOnce(&mut Pages<32768>) -> R) -> R {

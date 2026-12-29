@@ -1,0 +1,48 @@
+use crate::console::write;
+use core::arch::{asm, global_asm};
+
+global_asm!(include_str!("entry.S"));
+
+pub fn serial(byte: u8) {
+    let uart = 0x09000000 as *mut u32;
+    // SAFETY: QEMU virt PL011 data and flag registers are identity accessible.
+    unsafe {
+        while uart.add(6).read_volatile() & 32 != 0 {
+            core::hint::spin_loop();
+        }
+        uart.write_volatile(byte.into());
+    }
+}
+
+pub fn critical<R>(f: impl FnOnce() -> R) -> R {
+    let flags: u64;
+    // SAFETY: EL1, save and mask local IRQs, never suspend in the closure.
+    unsafe {
+        asm!("mrs {}, daif","msr daifset, #2",out(reg)flags);
+    }
+    let result = f();
+    // SAFETY: restore exactly the caller mask.
+    unsafe {
+        asm!("msr daif, {}",in(reg)flags);
+    }
+    result
+}
+pub fn halt() {
+    // SAFETY: terminal path, interrupts remain masked.
+    unsafe {
+        asm!("msr daifset, #15", "wfi");
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn arm_main(_dtb: usize, mode: u32, el: u64) -> ! {
+    write("ARM64 entry OK\n");
+    assert_eq!(el, 4);
+    write("EL1 OK\n");
+    if mode == 2 {
+        panic!("probe");
+    }
+    loop {
+        halt();
+    }
+}

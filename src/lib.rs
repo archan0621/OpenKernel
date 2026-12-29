@@ -1,42 +1,64 @@
 #![no_std]
+#[cfg(target_arch = "x86")]
 extern crate alloc;
+#[cfg(target_arch = "x86")]
 mod channel;
+#[cfg(target_arch = "x86")]
 mod demo;
+#[cfg(target_arch = "x86")]
 pub mod heap;
+#[cfg(target_arch = "aarch64")]
+#[path = "arch/arm64/virt.rs"]
+mod platform;
+#[cfg(target_arch = "x86")]
 mod scheduler;
+#[cfg(target_arch = "x86")]
 mod task;
+#[cfg(target_arch = "x86")]
 pub mod time;
 
 pub mod boot;
+#[cfg(target_arch = "x86")]
 #[path = "arch/x86/multiboot.rs"]
 mod multiboot;
+#[cfg(target_arch = "x86")]
 pub mod pages;
+#[cfg(target_arch = "x86")]
 #[path = "arch/x86/paging.rs"]
 mod paging;
+#[cfg(target_arch = "x86")]
 mod vm;
 
+#[cfg(target_arch = "x86")]
 static mut BOOT: Option<boot::BootInfo> = None;
 
 mod console;
+#[cfg(target_arch = "x86")]
 #[path = "font/font.rs"]
 mod font;
+#[cfg(target_arch = "x86")]
 use console::Output;
+#[cfg(target_arch = "x86")]
 use core::fmt::Write;
+#[cfg(target_arch = "x86")]
 #[path = "arch/x86/pc.rs"]
-mod pc;
+mod platform;
+#[cfg(target_arch = "x86")]
 #[path = "arch/x86/traps.rs"]
 mod traps;
+#[cfg(target_arch = "x86")]
 use console::write;
 
+#[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kernel_main(magic: u32, ptr: *const u8, mode: u32) -> ! {
     assert_eq!(magic, 0x36d76289);
-    pc::init();
+    platform::init();
     write("Rust entry OK\n");
     // SAFETY: single boot writer, before IRQ enable; NASM forwards the original GRUB pointer.
     unsafe {
         let info = multiboot::load(ptr).expect("invalid boot data");
-        pc::display(info.display);
+        platform::display(info.display);
         BOOT = Some(info);
     }
     assert!(boot::Phys(1 << 32).address().is_none());
@@ -59,6 +81,7 @@ pub unsafe extern "C" fn kernel_main(magic: u32, ptr: *const u8, mode: u32) -> !
     run(mode);
 }
 
+#[cfg(target_arch = "x86")]
 fn check_pages() {
     use pages::*;
     pmm_init();
@@ -73,6 +96,7 @@ fn check_pages() {
     let _ = writeln!(Output, "Freed 3 pages\nPage balance OK free={free}");
 }
 
+#[cfg(target_arch = "x86")]
 fn check_heap() {
     use heap::*;
     kmalloc_init();
@@ -99,23 +123,23 @@ fn check_heap() {
     write("Heap reuse OK\n");
 }
 
+#[cfg(target_arch = "x86")]
 fn run(mode: u32) -> ! {
     task::task_init();
     scheduler::scheduler_init();
     demo::demo_start(mode);
     loop {
         scheduler::scheduler_reap_terminated_tasks();
-        pc::cpu_idle();
+        platform::cpu_idle();
     }
 }
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
     for byte in b"PANIC Rust halt\n" {
-        pc::serial(*byte);
+        platform::serial(*byte);
     }
     loop {
-        // SAFETY: terminal path in ring zero, no further work is scheduled.
-        unsafe { core::arch::asm!("cli; hlt") }
+        platform::halt();
     }
 }
