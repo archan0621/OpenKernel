@@ -2,6 +2,7 @@ ARCH ?= x86
 PLATFORM ?= pc
 BUILD_DIR = build
 MODE ?= 0
+export CARGO_TARGET_DIR ?= target
 .PHONY: all clean rebuild run test FORCE unit
 all:
 ifeq ($(ARCH)-$(PLATFORM),arm64-qemu_virt)
@@ -14,7 +15,7 @@ all: $(BUILD_DIR)/kernel.bin
 $(BUILD_DIR)/kernel.bin: FORCE
 	mkdir -p $(BUILD_DIR)
 	cargo build --locked --release --target $(TARGET) $(CARGO_FLAGS)
-	$(TOOLS)/rust-lld -flavor gnu -T arm64.ld --gc-sections --defsym=mode=$(MODE) -o $(BUILD_DIR)/kernel.elf target/$(TARGET)/release/libopenkernel.a
+	$(TOOLS)/rust-lld -flavor gnu -T arm64.ld --gc-sections --defsym=mode=$(MODE) -o $(BUILD_DIR)/kernel.elf $(CARGO_TARGET_DIR)/$(TARGET)/release/libopenkernel.a
 	$(TOOLS)/llvm-objcopy -O binary $(BUILD_DIR)/kernel.elf $@
 
 run: all
@@ -41,7 +42,7 @@ endif
 QEMU = qemu-system-i386
 ISO = $(BUILD_DIR)/archanOS.iso
 ELF = $(BUILD_DIR)/kernel.elf
-RUST_LIB = target/i386/release/libopenkernel.a
+RUST_LIB = $(CARGO_TARGET_DIR)/i386/release/libopenkernel.a
 OBJS = $(addprefix $(BUILD_DIR)/,boot.o gdt_flush.o idt_flush.o isr.o irq.o)
 all: $(ISO)
 
@@ -95,6 +96,10 @@ clean:
 .PHONY: clock-compare
 clock-compare: unit
 	python3 -B tests/compare.py
+
+.PHONY: clock-compare-bd
+clock-compare-bd: unit
+	python3 -B tests/compare_bd.py
 
 rebuild: clean
 	$(MAKE) all

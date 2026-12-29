@@ -2,6 +2,8 @@
 extern crate alloc;
 mod channel;
 pub mod clock;
+#[cfg(feature = "clock-bd")]
+mod clock_bd;
 #[cfg(feature = "clock-compare")]
 mod clock_bench;
 mod demo;
@@ -125,6 +127,10 @@ fn run(mode: u32) -> ! {
     }
     task::task_init();
     scheduler::scheduler_init();
+    #[cfg(feature = "clock-bd")]
+    if mode == 6 {
+        clock_bd::run();
+    }
     #[cfg(feature = "clock-compare")]
     if mode == 5 {
         clock_bench::run();
