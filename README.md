@@ -2,6 +2,11 @@
 
 ## Migration baseline
 
+The Rust boot record owns up to 128 copied physical ranges (reserved
+ranges take precedence), including low memory through the kernel end,
+the 64 KiB boot stack below 9 MiB and the GRUB buffer. Only the boot
+CPU writes it. Legacy C readers still receive the original pointer.
+
 Install rustup and run `make`. The pinned nightly enables Cargo
 `-Zbuild-std=core` with compiler memory routines for the custom i386
 soft-float target. No libc or unwinder is linked. The entry stub aligns
