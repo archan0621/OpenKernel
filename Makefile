@@ -13,7 +13,7 @@ all: $(BUILD_DIR)/kernel.bin
 
 $(BUILD_DIR)/kernel.bin: FORCE
 	mkdir -p $(BUILD_DIR)
-	cargo build --locked --release --target $(TARGET)
+	cargo build --locked --release --target $(TARGET) $(CARGO_FLAGS)
 	$(TOOLS)/rust-lld -flavor gnu -T arm64.ld --gc-sections --defsym=mode=$(MODE) -o $(BUILD_DIR)/kernel.elf target/$(TARGET)/release/libopenkernel.a
 	$(TOOLS)/llvm-objcopy -O binary $(BUILD_DIR)/kernel.elf $@
 
@@ -54,7 +54,7 @@ $(BUILD_DIR)/boot.o: src/boot.asm FORCE
 	$(NASM) -f elf32 -DMODE=$(MODE) $< -o $@
 
 $(RUST_LIB): FORCE
-	cargo build --locked --release --target i386.json -Zbuild-std=core,alloc -Zbuild-std-features=compiler-builtins-mem
+	cargo build --locked --release --target i386.json -Zbuild-std=core,alloc -Zbuild-std-features=compiler-builtins-mem $(CARGO_FLAGS)
 
 $(ELF): $(OBJS) $(RUST_LIB) linker.ld
 	$(LD) -m elf_i386 -T linker.ld -z noexecstack --gc-sections -o $@ $(OBJS) $(RUST_LIB)
@@ -91,6 +91,10 @@ unit:
 
 clean:
 	rm -rf build
+
+.PHONY: clock-compare
+clock-compare: unit
+	python3 -B tests/compare.py
 
 rebuild: clean
 	$(MAKE) all

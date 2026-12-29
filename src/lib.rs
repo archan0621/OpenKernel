@@ -2,6 +2,8 @@
 extern crate alloc;
 mod channel;
 pub mod clock;
+#[cfg(feature = "clock-compare")]
+mod clock_bench;
 mod demo;
 pub mod heap;
 #[cfg(target_arch = "aarch64")]
@@ -123,6 +125,10 @@ fn run(mode: u32) -> ! {
     }
     task::task_init();
     scheduler::scheduler_init();
+    #[cfg(feature = "clock-compare")]
+    if mode == 5 {
+        clock_bench::run();
+    }
     demo::demo_start(mode);
     loop {
         scheduler::reap_previous();
