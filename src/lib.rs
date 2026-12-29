@@ -1,4 +1,6 @@
 #![no_std]
+extern crate alloc;
+pub mod heap;
 
 pub mod boot;
 #[path = "arch/x86/multiboot.rs"]
