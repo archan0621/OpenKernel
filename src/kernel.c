@@ -42,24 +42,7 @@ static void kernel_idle_loop(void) {
     }
 }
 
-static void console_putu32(uint32_t v) {
-    char buf[11];
-    int idx = 0;
-
-    if (v == 0) {
-        console_putc('0');
-        return;
-    }
-
-    while (v > 0 && idx < 10) {
-        buf[idx++] = (char)('0' + (v % 10));
-        v /= 10;
-    }
-
-    while (idx--) {
-        console_putc(buf[idx]);
-    }
-}
+extern void console_putu32(uint32_t value);
 
 static uint32_t current_task_pid(void) {
     task_struct_t* current = task_get_current();
@@ -134,9 +117,6 @@ void kernel_main(uint32_t magic, void* mbinfo) {
     if (magic != MB2_MAGIC)
         hlt_loop();
 
-    // Initialize console first (needed for GDT verification output)
-    console_init(mbinfo);
-    console_clear();
     if (rust_boot(magic, PANIC_TEST, mbinfo) != ~(uint32_t)MB2_MAGIC) hlt_loop();
     
     // Initialize GDT (will print "GDT OK" if successful)

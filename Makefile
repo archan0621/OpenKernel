@@ -21,9 +21,7 @@ GRUB_DIR = $(ISO_DIR)/boot/grub
 # Source files
 BOOT_SRC = src/boot.asm
 KERNEL_SRC = src/kernel.c
-VIDEO_SRC = src/drivers/video/video.c
 FONT_SRC = src/font/font8x16.c
-CONSOLE_SRC = src/drivers/console/console.c
 GDT_SRC = src/arch/x86/gdt.c
 GDT_FLUSH_SRC = src/arch/x86/gdt_flush.asm
 IDT_SRC = src/arch/x86/idt.c
@@ -43,9 +41,7 @@ CONTEXT_SWITCH_SRC = src/arch/x86/context_switch.asm
 # Object files
 BOOT_OBJ = $(BUILD_DIR)/boot.o
 KERNEL_OBJ = $(BUILD_DIR)/kernel.o
-VIDEO_OBJ = $(BUILD_DIR)/video.o
 FONT_OBJ = $(BUILD_DIR)/font8x16.o
-CONSOLE_OBJ = $(BUILD_DIR)/console.o
 GDT_OBJ = $(BUILD_DIR)/gdt.o
 GDT_FLUSH_OBJ = $(BUILD_DIR)/gdt_flush.o
 IDT_OBJ = $(BUILD_DIR)/idt.o
@@ -63,7 +59,7 @@ CHANNEL_OBJ = $(BUILD_DIR)/channel.o
 CONTEXT_SWITCH_OBJ = $(BUILD_DIR)/context_switch.o
 
 # All object files
-OBJS = $(BOOT_OBJ) $(KERNEL_OBJ) $(VIDEO_OBJ) $(FONT_OBJ) $(CONSOLE_OBJ) $(GDT_OBJ) $(GDT_FLUSH_OBJ) $(IDT_OBJ) $(IDT_FLUSH_OBJ) $(ISR_OBJ) $(IRQ_OBJ) $(MMAP_OBJ) $(PMM_OBJ) $(VMM_OBJ) $(VMM_FLUSH_OBJ) $(KMALLOC_OBJ) $(TASK_OBJ) $(SCHEDULER_OBJ) $(CHANNEL_OBJ) $(CONTEXT_SWITCH_OBJ)
+OBJS = $(BOOT_OBJ) $(KERNEL_OBJ) $(FONT_OBJ) $(GDT_OBJ) $(GDT_FLUSH_OBJ) $(IDT_OBJ) $(IDT_FLUSH_OBJ) $(ISR_OBJ) $(IRQ_OBJ) $(MMAP_OBJ) $(PMM_OBJ) $(VMM_OBJ) $(VMM_FLUSH_OBJ) $(KMALLOC_OBJ) $(TASK_OBJ) $(SCHEDULER_OBJ) $(CHANNEL_OBJ) $(CONTEXT_SWITCH_OBJ)
 
 # Output files
 KERNEL_ELF = $(BUILD_DIR)/kernel.elf
@@ -134,23 +130,11 @@ $(KERNEL_OBJ): $(KERNEL_SRC)
 	@echo "Compiling kernel..."
 	$(CC) $(CFLAGS) -c $(KERNEL_SRC) -o $(KERNEL_OBJ)
 
-# Compile video driver
-$(VIDEO_OBJ): $(VIDEO_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling video driver..."
-	$(CC) $(CFLAGS) -c $(VIDEO_SRC) -o $(VIDEO_OBJ)
-
 # Compile font
 $(FONT_OBJ): $(FONT_SRC)
 	@mkdir -p $(BUILD_DIR)
 	@echo "Compiling font..."
 	$(CC) $(CFLAGS) -c $(FONT_SRC) -o $(FONT_OBJ)
-
-# Compile console driver
-$(CONSOLE_OBJ): $(CONSOLE_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling console driver..."
-	$(CC) $(CFLAGS) -c $(CONSOLE_SRC) -o $(CONSOLE_OBJ)
 
 # Compile GDT
 $(GDT_OBJ): $(GDT_SRC)
