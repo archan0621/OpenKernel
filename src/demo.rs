@@ -9,6 +9,50 @@ use core::fmt::Write;
 
 static REQUEST: Channel = Channel::new();
 
+fn stress() {
+    use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
+    static DONE: AtomicU32 = AtomicU32::new(0);
+    static PING: Channel = Channel::new();
+    static PONG: Channel = Channel::new();
+    fn requester() {
+        for value in 1..=256 {
+            PING.send(Message {
+                value,
+                ..Message::default()
+            });
+            assert_eq!(PONG.recv().0.value, value);
+            task_yield();
+        }
+        DONE.fetch_add(1, Relaxed);
+    }
+    fn responder() {
+        for value in 1..=256 {
+            let (message, sequence) = PING.recv();
+            assert_eq!((message.value, sequence), (value, value));
+            PONG.send(message);
+            task_yield();
+        }
+        DONE.fetch_add(1, Relaxed);
+    }
+    let before = crate::heap::kmalloc_used_bytes();
+    for entry in [requester as Entry, responder] {
+        scheduler_add_task(create(b"stress", entry, 1, STACK));
+    }
+    let start = crate::time::elapsed();
+    crate::traps::switch();
+    assert_eq!(DONE.load(Relaxed), 2);
+    assert!(crate::time::elapsed() - start < 2560);
+    let switches = counters().1;
+    assert!(switches >= 512);
+    scheduler_reap_terminated_tasks();
+    assert_eq!(crate::heap::kmalloc_used_bytes(), before);
+    let _ = writeln!(
+        Output,
+        "Immediate handoff OK switches={switches} elapsed_ms={}",
+        crate::time::elapsed() - start
+    );
+}
+
 fn producer() {
     let mut value = 0u32;
     // SAFETY: PID never changes over the current task lifetime.
@@ -69,6 +113,10 @@ fn heartbeat() {
 
 pub fn demo_start(test: u32) {
     check();
+    if test != 0 {
+        stress();
+    }
+    begin_measurement();
     for (label, func) in [
         ("consumerA", a as Entry),
         ("consumerB", b),

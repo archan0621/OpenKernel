@@ -21,6 +21,11 @@ impl Clock {
 #[cfg(not(test))]
 static mut CLOCK: Clock = Clock(0);
 #[cfg(not(test))]
+pub fn ticks() -> u64 {
+    // SAFETY: local IRQ masking excludes the timer writer.
+    crate::platform::critical(|| unsafe { CLOCK.0 })
+}
+#[cfg(not(test))]
 pub fn tick() -> u64 {
     // SAFETY: only called in a non-nested timer interrupt on one CPU.
     unsafe { (*(&raw mut CLOCK)).event() }

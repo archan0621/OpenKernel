@@ -42,10 +42,15 @@ exception and unmapped-read boots. The normal test requires two bursts
 of 20 ordered messages, a 16-slot queue, both wait paths, preemption
 and progress after idle. It also checks a deliberately removed marker.
 Serial logs under `build/**/*.log` are collected by CI even on failure.
-STATS samples timer events, switches, wakeups, transitions to idle and
+Before the demo, the regression boot runs 256 request/reply exchanges,
+checks immediate handoff and verifies both stacks are reclaimed.
+STATS excludes this stress phase and samples timer events, switches, wakeups, transitions to idle and
 channel wakes at dequeue 40; exact interleaving is not a contract.
 The 100 Hz tick preserves the ten-tick quantum. Heap capacity is 256 KiB
-and 256 live spans. There is no SMP synchronization.
+and 256 live spans. Yield, sleep, channel waits and exit switch via
+INT 48 or SVC 0 without acknowledging a timer or charging a tick.
+Only the idle task waits for an interrupt when no work is ready.
+There is no SMP synchronization.
 
 ## QEMU virt
 

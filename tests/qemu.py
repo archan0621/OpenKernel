@@ -19,7 +19,7 @@ def baseline(trace):
     if "." not in demo.rsplit("Reaped OK", 1)[1]:
         return "heartbeat after idle"
     demo = demo.replace("Task return OK", "").replace("Reaped OK", "").replace("Preempt OK", "")
-    for marker in ("Boot map OK", "Page balance OK", "Allocated 3 pages", "Freed 3 pages", "Physical address lookup successful",
+    for marker in ("Immediate handoff OK", "Boot map OK", "Page balance OK", "Allocated 3 pages", "Freed 3 pages", "Physical address lookup successful",
                    "Successfully unmapped page", "Box release OK", "Allocated 8192 bytes", "Heap reuse OK",
                    "Double free correctly detected", "Queue OK"):
         if marker not in boot:

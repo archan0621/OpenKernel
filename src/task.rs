@@ -26,6 +26,7 @@ pub struct Task {
     pub left: u32,
     pub deadline: u32,
     pub sleeping: bool,
+    pub queued: bool,
     pub next: *mut Task,
     pub prev: *mut Task,
     created: u32,
@@ -45,6 +46,7 @@ static mut IDLE: Task = Task {
     left: QUANTUM,
     deadline: 0,
     sleeping: false,
+    queued: false,
     next: null_mut(),
     prev: null_mut(),
     created: 0,
@@ -110,6 +112,7 @@ pub fn create(name: &[u8], entry: Entry, priority: u32, size: usize) -> *mut Tas
             left: QUANTUM,
             deadline: 0,
             sleeping: false,
+            queued: false,
             next: null_mut(),
             prev: null_mut(),
             created: 0,
@@ -140,7 +143,7 @@ pub fn task_destroy(t: *mut Task) {
     assert!(t != task_get_current() && t != task_get_kernel_task());
     // SAFETY: scheduler removed this terminated task from its final queue.
     unsafe {
-        assert!((*t).state == State::Dead);
+        assert!((*t).state == State::Dead && !(*t).queued);
         assert!(kfree((*t).stack));
         assert!(kfree(t.cast()));
     }
@@ -150,6 +153,6 @@ pub fn task_destroy(t: *mut Task) {
 pub fn task_sleep_ticks(n: u32) {
     scheduler_sleep_current_task(n);
 }
-fn task_yield() {
+pub fn task_yield() {
     task_sleep_ticks(0);
 }

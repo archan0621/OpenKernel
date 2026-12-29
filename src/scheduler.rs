@@ -20,7 +20,8 @@ impl Queue {
     pub fn push(&mut self, t: *mut Task) {
         // SAFETY: IRQs masked; tasks stay allocated until popped for reaping.
         unsafe {
-            assert!(!t.is_null() && self.tail != t && (*t).next.is_null() && (*t).prev.is_null());
+            assert!(!t.is_null() && !(*t).queued && (*t).next.is_null() && (*t).prev.is_null());
+            (*t).queued = true;
             (*t).prev = self.tail;
             if self.tail.is_null() {
                 self.head = t;
@@ -44,6 +45,8 @@ impl Queue {
                 (*self.head).prev = null_mut();
             }
             (*t).next = null_mut();
+            assert!((*t).queued);
+            (*t).queued = false;
         }
         Some(t)
     }
@@ -54,6 +57,7 @@ struct Scheduler {
     dead: Queue,
     current: *mut Task,
     now: u32,
+    start: u32,
     switches: u64,
     wakes: u64,
     idles: u64,
@@ -64,6 +68,7 @@ static mut S: Scheduler = Scheduler {
     dead: Queue::new(),
     current: null_mut(),
     now: 0,
+    start: 0,
     switches: 0,
     wakes: 0,
     idles: 0,
@@ -74,10 +79,21 @@ fn with<R>(f: impl FnOnce(&mut Scheduler) -> R) -> R {
     platform::critical(|| unsafe { f(&mut *(&raw mut S)) })
 }
 pub fn scheduler_init() {
-    with(|s| s.current = task_get_kernel_task());
+    with(|s| {
+        s.current = task_get_kernel_task();
+        s.now = crate::time::ticks() as u32;
+    });
+}
+pub fn begin_measurement() {
+    with(|s| {
+        s.start = s.now;
+        s.switches = 0;
+        s.wakes = 0;
+        s.idles = 0;
+    });
 }
 pub fn counters() -> (u32, u64, u64, u64) {
-    with(|s| (s.now, s.switches, s.wakes, s.idles))
+    with(|s| (s.now.wrapping_sub(s.start), s.switches, s.wakes, s.idles))
 }
 pub fn scheduler_get_current_task() -> *mut Task {
     with(|s| s.current)
@@ -133,7 +149,7 @@ pub fn scheduler_sleep_current_task(ticks: u32) {
 }
 
 pub fn schedule(frame: usize, tick: Option<u32>) -> usize {
-    // SAFETY: timer entry masks IRQs. No task is freed during switching;
+    // SAFETY: both entry paths mask IRQs. No task is freed during switching;
     // the returned context belongs to a live task or the static idle task.
     with(|s| unsafe {
         if let Some(now) = tick {
@@ -167,6 +183,7 @@ pub fn schedule(frame: usize, tick: Option<u32>) -> usize {
             _ => {}
         }
         let next = s.ready.pop().unwrap_or(idle);
+        assert!(next == idle || (*next).state == State::Ready);
         if old != next {
             s.switches += 1;
             if next == idle {
