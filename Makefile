@@ -27,7 +27,6 @@ IDT_FLUSH_SRC = src/arch/x86/idt_flush.asm
 ISR_SRC = src/arch/x86/isr.asm
 IRQ_SRC = src/arch/x86/irq.asm
 MMAP_SRC = src/mem/mmap.c
-TASK_SRC = src/process/task.c
 SCHEDULER_SRC = src/process/scheduler.c
 CHANNEL_SRC = src/process/channel.c
 CONTEXT_SWITCH_SRC = src/arch/x86/context_switch.asm
@@ -41,13 +40,12 @@ IDT_FLUSH_OBJ = $(BUILD_DIR)/idt_flush.o
 ISR_OBJ = $(BUILD_DIR)/isr.o
 IRQ_OBJ = $(BUILD_DIR)/irq.o
 MMAP_OBJ = $(BUILD_DIR)/mmap.o
-TASK_OBJ = $(BUILD_DIR)/task.o
 SCHEDULER_OBJ = $(BUILD_DIR)/scheduler.o
 CHANNEL_OBJ = $(BUILD_DIR)/channel.o
 CONTEXT_SWITCH_OBJ = $(BUILD_DIR)/context_switch.o
 
 # All object files
-OBJS = $(BOOT_OBJ) $(KERNEL_OBJ) $(FONT_OBJ) $(GDT_FLUSH_OBJ) $(IDT_FLUSH_OBJ) $(ISR_OBJ) $(IRQ_OBJ) $(MMAP_OBJ) $(TASK_OBJ) $(SCHEDULER_OBJ) $(CHANNEL_OBJ) $(CONTEXT_SWITCH_OBJ)
+OBJS = $(BOOT_OBJ) $(KERNEL_OBJ) $(FONT_OBJ) $(GDT_FLUSH_OBJ) $(IDT_FLUSH_OBJ) $(ISR_OBJ) $(IRQ_OBJ) $(MMAP_OBJ) $(SCHEDULER_OBJ) $(CHANNEL_OBJ) $(CONTEXT_SWITCH_OBJ)
 
 # Output files
 KERNEL_ELF = $(BUILD_DIR)/kernel.elf
@@ -163,12 +161,6 @@ $(MMAP_OBJ): $(MMAP_SRC)
 	@mkdir -p $(BUILD_DIR)
 	@echo "Compiling MMAP..."
 	$(CC) $(CFLAGS) -c $(MMAP_SRC) -o $(MMAP_OBJ)
-
-# Compile TASK
-$(TASK_OBJ): $(TASK_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling TASK..."
-	$(CC) $(CFLAGS) -c $(TASK_SRC) -o $(TASK_OBJ)
 
 # Compile SCHEDULER
 $(SCHEDULER_OBJ): $(SCHEDULER_SRC)

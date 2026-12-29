@@ -29,6 +29,25 @@ const _: () = {
 
 static GDT: [u64; 3] = [0, 0xcf9b000000ffff, 0xcf93000000ffff];
 static mut IDT: [u64; 256] = [0; 256];
+
+pub unsafe fn initial(top: *mut u8, start: extern "C" fn()) -> usize {
+    assert_eq!(top.addr() % 16, 0);
+    // SAFETY: caller grants a fresh stack. Leave one return slot so ESP
+    // matches cdecl entry after pop segments, popa and iretd.
+    unsafe {
+        let frame = top.sub(4 + size_of::<Frame>()).cast::<Frame>();
+        frame.write(Frame {
+            segments: [16; 4],
+            regs: [0; 8],
+            vector: 32,
+            error: 0,
+            ip: start as usize as u32,
+            cs: 8,
+            flags: 0x202,
+        });
+        frame.addr()
+    }
+}
 unsafe extern "C" {
     fn gdt_flush(desc: &Descriptor);
     fn idt_flush(desc: &Descriptor);
