@@ -10,7 +10,7 @@
 #include "arch/x86/gdt.h"
 #include "arch/x86/idt.h"
 
-extern uint32_t rust_boot(uint32_t magic, uint32_t panic_test);
+extern uint32_t rust_boot(uint32_t magic, uint32_t panic_test, const void *info);
 #define CHANNEL_BURST_MESSAGES (CHANNEL_QUEUE_CAPACITY + 4u)
 
 static channel_t* ipc_request_channel = 0;
@@ -137,7 +137,7 @@ void kernel_main(uint32_t magic, void* mbinfo) {
     // Initialize console first (needed for GDT verification output)
     console_init(mbinfo);
     console_clear();
-    if (rust_boot(magic, PANIC_TEST) != ~(uint32_t)MB2_MAGIC) hlt_loop();
+    if (rust_boot(magic, PANIC_TEST, mbinfo) != ~(uint32_t)MB2_MAGIC) hlt_loop();
     
     // Initialize GDT (will print "GDT OK" if successful)
     gdt_init();
