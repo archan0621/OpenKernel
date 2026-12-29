@@ -10,6 +10,11 @@ Entry masks exceptions, clears BSS, sets a 16-byte aligned 64 KiB
 stack and passes x0, the link-time mode and CurrentEL to Rust.
 The early serial driver uses the virt PL011 at 0x09000000.
 
+EL1 uses TTBR0 with a 39-bit VA and 4 KiB granule. Permanent tables
+identity map the DTB RAM bank with 2 MiB normal blocks. Device blocks
+at 0x08000000 and 0x09000000 are execute-never. The scratch window at
+0x60000000 uses individual pages and explicit TLB invalidation.
+
 ## Migration baseline
 
 The i386 directory is permanent. Its 4 KiB child tables are owned by

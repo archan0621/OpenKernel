@@ -52,6 +52,10 @@ extern "C" fn arm_main(dtb: usize, mode: u32, el: u64) -> ! {
     }
     write("Boot map OK\n");
     crate::check_pages();
+    crate::paging::vmm_init();
+    write("MMU OK\n");
+    crate::vm::check_mapping(0);
+    crate::check_heap();
     loop {
         halt();
     }
