@@ -1,5 +1,19 @@
 # Open Kernel
 
+## Migration baseline
+
+Run `make clean` then `make test` with Python 3 and QEMU. The host stops
+the test VM on success, failure or a 20-second deadline. Inspect
+`build/test/archanOS.log` for the serial trace. Interactive `make run`
+uses a separate build.
+
+At 0d42ad3 (128 MiB PC), the ELF was 48,080 bytes. LOAD memory sizes
+were 0x6671, 0x1c80 and 0x20950. The instrumented C kernel reported
+64,876 free pages out of 32,480 (incorrect), dropping by three and
+recovering after free. One identity mapping failed. The high mapping,
+heap reuse, duplicate-free rejection and return from 8,272 used bytes
+to zero worked. These checks measure behavior, not energy.
+
 방화벽을 만들던 보안 회사 재직 시절 자체 OS를 개발하며 어깨 넘어로 배운것들에 기반하여 운영체제 deepdive 학습을 목적으로 만들고 있습니다.   
 
 POSIX 표준을 철저하게 준수하여 개발 할 예정입니다.

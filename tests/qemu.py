@@ -1,0 +1,44 @@
+"""Bounded, headless regression boot. Keep the complete serial trace."""
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+def baseline(trace):
+    boot, _, demo = trace.partition("DEMO\n")
+    for marker in ("Allocated 3 pages", "Freed 3 pages", "Physical address lookup successful",
+                   "Successfully unmapped page", "Allocated 8192 bytes", "Heap reuse OK",
+                   "Double free correctly detected", "Queue OK"):
+        if marker not in boot:
+            return marker
+    for event, count in {"E": 1, "F": 1, "S": 20, "a": 2, "b": 2, ".": 2}.items():
+        if demo.count(event) < count:
+            return f"{count} occurrences of {event}"
+
+
+def run(image):
+    log = image.with_suffix(".log")
+    log.write_bytes(b"")
+    command = ["qemu-system-i386", "-cdrom", str(image), "-display", "none",
+               "-no-reboot", "-monitor", "none", "-serial", f"file:{log}"]
+    with subprocess.Popen(command) as vm:
+        try:
+            deadline = time.monotonic() + 20
+            while True:
+                trace = log.read_text(errors="replace")
+                missing = baseline(trace)
+                if any(s in trace.lower() for s in ("panic", "exception", "!")):
+                    raise SystemExit(f"kernel failure: {log}")
+                if vm.poll() is not None or time.monotonic() >= deadline:
+                    raise SystemExit(f"exit or timeout waiting for {missing}: {log}")
+                if not missing:
+                    print(f"PASS {log}")
+                    return
+                time.sleep(0.05)
+        finally:
+            vm.kill()
+
+
+if __name__ == "__main__":
+    run(Path(sys.argv[1]))
