@@ -21,7 +21,6 @@ pub mod boot;
 #[cfg(target_arch = "x86")]
 #[path = "arch/x86/multiboot.rs"]
 mod multiboot;
-#[cfg(target_arch = "x86")]
 pub mod pages;
 #[cfg(target_arch = "x86")]
 #[path = "arch/x86/paging.rs"]
@@ -29,16 +28,13 @@ mod paging;
 #[cfg(target_arch = "x86")]
 mod vm;
 
-#[cfg(target_arch = "x86")]
 static mut BOOT: Option<boot::BootInfo> = None;
 
 mod console;
 #[cfg(target_arch = "x86")]
 #[path = "font/font.rs"]
 mod font;
-#[cfg(target_arch = "x86")]
 use console::Output;
-#[cfg(target_arch = "x86")]
 use core::fmt::Write;
 #[cfg(target_arch = "x86")]
 #[path = "arch/x86/pc.rs"]
@@ -46,7 +42,6 @@ mod platform;
 #[cfg(target_arch = "x86")]
 #[path = "arch/x86/traps.rs"]
 mod traps;
-#[cfg(target_arch = "x86")]
 use console::write;
 
 #[cfg(target_arch = "x86")]
@@ -81,7 +76,6 @@ pub unsafe extern "C" fn kernel_main(magic: u32, ptr: *const u8, mode: u32) -> !
     run(mode);
 }
 
-#[cfg(target_arch = "x86")]
 fn check_pages() {
     use pages::*;
     pmm_init();

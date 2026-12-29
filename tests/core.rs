@@ -4,6 +4,8 @@ pub mod boot;
 mod channel;
 #[path = "../src/console.rs"]
 mod console;
+#[path = "../src/arch/arm64/fdt.rs"]
+mod fdt;
 #[path = "../src/heap.rs"]
 mod heap;
 #[path = "../src/arch/x86/multiboot.rs"]

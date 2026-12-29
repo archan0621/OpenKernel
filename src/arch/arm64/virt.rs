@@ -2,6 +2,8 @@ use crate::console::write;
 use core::arch::{asm, global_asm};
 
 global_asm!(include_str!("entry.S"));
+pub const RAM_BASE: usize = 0x40000000;
+mod fdt;
 
 pub fn serial(byte: u8) {
     let uart = 0x09000000 as *mut u32;
@@ -35,13 +37,21 @@ pub fn halt() {
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn arm_main(_dtb: usize, mode: u32, el: u64) -> ! {
+extern "C" fn arm_main(dtb: usize, mode: u32, el: u64) -> ! {
     write("ARM64 entry OK\n");
     assert_eq!(el, 4);
     write("EL1 OK\n");
     if mode == 2 {
         panic!("probe");
     }
+    use core::fmt::Write;
+    let _ = writeln!(crate::console::Output, "DTB {dtb:#x}");
+    // SAFETY: QEMU supplies the mapped DTB in x0. Single writer before IRQs.
+    unsafe {
+        crate::BOOT = Some(fdt::load(dtb).expect("virt DTB"));
+    }
+    write("Boot map OK\n");
+    crate::check_pages();
     loop {
         halt();
     }
