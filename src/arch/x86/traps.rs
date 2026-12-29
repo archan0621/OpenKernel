@@ -1,4 +1,9 @@
 use crate::pc::{out, serial};
+
+#[unsafe(no_mangle)]
+extern "C" fn scheduler_irq_handler(frame: usize) -> usize {
+    crate::scheduler::schedule(frame, crate::pc::pc_timer_event())
+}
 use core::{
     arch::asm,
     fmt::Write,
