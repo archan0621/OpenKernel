@@ -3,8 +3,7 @@ use crate::{boot::Phys, console::write, pages::*, paging::*};
 #[derive(Clone, Copy)]
 pub struct Virt(pub usize);
 
-#[unsafe(no_mangle)]
-pub extern "C" fn check_mapping(fault: u32) {
+pub fn check_mapping(fault: u32) {
     let before = pmm_get_free_pages();
     let page = pmm_alloc_page();
     assert!(!page.is_null());
