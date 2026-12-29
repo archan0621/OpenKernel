@@ -1,4 +1,6 @@
 use crate::boot::Framebuffer;
+#[cfg(not(test))]
+pub const RAM_BASE: usize = 0;
 
 pub fn layout(fb: Option<Framebuffer>) -> Option<(usize, usize)> {
     let f = fb?;

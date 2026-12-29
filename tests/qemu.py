@@ -25,16 +25,18 @@ def baseline(trace):
             return f"{count} occurrences of {event}"
 
 
-def run(image, mode="normal"):
+def run(image, mode="normal", ram=128):
     arm = mode.startswith("arm")
     assert (image.parent / "kernel.elf").read_bytes()[4] == (2 if arm else 1)
     log = image.with_suffix(".log")
+    if ram != 128:
+        log = image.with_suffix(".small.log")
     log.write_bytes(b"")
     command = ["qemu-system-i386", "-cdrom", str(image), "-display", "none",
                "-no-reboot", "-monitor", "none", "-serial", f"file:{log}"]
     if arm:
         command[:3] = ["qemu-system-aarch64", "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
-                       "-smp", "1", "-m", "128M", "-kernel", str(image)]
+                       "-smp", "1", "-m", f"{ram}M", "-kernel", str(image)]
     with subprocess.Popen(command) as vm:
         try:
             deadline = time.monotonic() + 20
@@ -42,10 +44,14 @@ def run(image, mode="normal"):
                 trace = log.read_text(errors="replace")
                 missing = baseline(trace)
                 if arm:
+                    if mode != "arm-panic" and "PANIC" in trace:
+                        raise SystemExit(f"unexpected panic: {log}")
                     marker = "ARM64 entry OK\nEL1 OK\n"
                     if mode == "arm-panic":
                         marker += "PANIC Rust halt\n"
                     missing = None if marker in trace else marker
+                    if mode == "arm" and "Page balance OK free=" not in trace:
+                        missing = "ARM pages"
                 elif mode == "page":
                     missing = None if "Successfully unmapped page\nEXCEPTION vector=14 ip=" in trace else "page fault"
                 elif mode == "fault":
@@ -58,11 +64,17 @@ def run(image, mode="normal"):
                     raise SystemExit(f"exit or timeout waiting for {missing}: {log}")
                 if not missing:
                     print(f"PASS {log}")
-                    return
+                    return trace
                 time.sleep(0.05)
         finally:
             vm.kill()
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), *sys.argv[2:])
+    image = Path(sys.argv[1])
+    normal = run(image, *sys.argv[2:])
+    if sys.argv[2:] == ["arm"]:
+        small = run(image, "arm", 64)
+        def free(trace):
+            return int(re.search(r"free=(\d+)\n", trace)[1])
+        assert free(normal) - free(small) == 16384
