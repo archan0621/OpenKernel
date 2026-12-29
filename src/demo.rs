@@ -9,6 +9,27 @@ use core::fmt::Write;
 
 static REQUEST: Channel = Channel::new();
 
+fn self_yield() {
+    assert!(!platform::irq_masked());
+    let current = task_get_current();
+    platform::critical(|| {
+        let ticks = crate::time::ticks();
+        let stats = counters();
+        for _ in 0..64 {
+            platform::critical(|| {
+                task_sleep_ticks(0);
+                assert!(platform::irq_masked());
+            });
+            assert!(platform::irq_masked());
+            assert_eq!(task_get_current(), current);
+        }
+        assert_eq!(crate::time::ticks(), ticks);
+        assert_eq!(stats, counters());
+    });
+    assert!(!platform::irq_masked());
+    write("Solo yield OK\n");
+}
+
 fn reclamation_stress() {
     use crate::heap::kmalloc_used_bytes;
     use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
@@ -180,6 +201,11 @@ fn heartbeat() {
 pub fn demo_start(test: u32) {
     check();
     if test != 0 {
+        scheduler_add_task(create(b"solo", self_yield, 1, STACK));
+        crate::traps::switch();
+        reap_previous();
+        assert_eq!(reaped(), 1);
+        begin_measurement();
         stress();
         begin_measurement();
         reclamation_stress();

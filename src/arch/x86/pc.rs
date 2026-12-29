@@ -67,9 +67,17 @@ mod hw {
     use core::arch::asm;
     static mut DISPLAY: Option<(usize, usize)> = None;
 
+    pub fn irq_masked() -> bool {
+        let flags: u32;
+        // SAFETY: balanced stack read of EFLAGS without changing IF.
+        unsafe { asm!("pushfd", "pop {}", out(reg) flags) }
+        flags & 512 == 0
+    }
+
     pub fn critical<R>(f: impl FnOnce() -> R) -> R {
         let flags: u32;
-        // SAFETY: ring zero, balanced stack, single CPU. Closure cannot sleep.
+        // SAFETY: ring zero, balanced stack, single CPU. No shared borrow
+        // may survive a software switch inside the closure.
         unsafe {
             asm!("pushfd","pop {}","cli",out(reg)flags);
         }

@@ -102,6 +102,7 @@ pub fn scheduler_get_current_task() -> *mut Task {
     with(|s| s.current)
 }
 pub fn scheduler_add_task(t: *mut Task) {
+    assert!(!t.is_null() && t != task_get_kernel_task());
     // SAFETY: creator hands off a new task before IRQ enable.
     with(|s| unsafe {
         assert!((*t).state == State::Ready);
@@ -125,6 +126,7 @@ pub fn scheduler_block_current_task() {
     // SAFETY: wait queue registration and transition occur with IRQs masked.
     with(|s| unsafe {
         assert!(s.current != task_get_kernel_task() && (*s.current).state == State::Running);
+        assert!((*s.current).queued && !(*s.current).sleeping);
         (*s.current).state = State::Blocked;
         (*s.current).left = 0;
     });
@@ -132,11 +134,10 @@ pub fn scheduler_block_current_task() {
 pub fn scheduler_unblock_task(t: *mut Task) {
     // SAFETY: caller just detached this live waiter. Only Blocked can become Ready.
     with(|s| unsafe {
-        if (*t).state == State::Blocked && !(*t).sleeping {
-            (*t).state = State::Ready;
-            s.ready.push(t);
-            s.wakes += 1;
-        }
+        assert!((*t).state == State::Blocked && !(*t).sleeping && !(*t).queued);
+        (*t).state = State::Ready;
+        s.ready.push(t);
+        s.wakes += 1;
     });
 }
 pub fn scheduler_sleep_current_task(ticks: u32) {
@@ -146,6 +147,7 @@ pub fn scheduler_sleep_current_task(ticks: u32) {
         with(|s| unsafe {
             let t = s.current;
             assert_ne!(t, task_get_kernel_task());
+            assert!((*t).state == State::Running && !(*t).queued);
             (*t).left = 0;
             if ticks != 0 {
                 (*t).deadline = s.now.wrapping_add(ticks);
@@ -167,6 +169,7 @@ pub fn schedule(frame: usize, tick: Option<u32>) -> usize {
             s.now = now;
             let mut pending = Queue::new();
             while let Some(t) = s.sleep.pop() {
+                assert!((*t).state == State::Blocked && (*t).sleeping);
                 if now.wrapping_sub((*t).deadline) as i32 >= 0 {
                     (*t).sleeping = false;
                     (*t).state = State::Ready;
@@ -180,24 +183,29 @@ pub fn schedule(frame: usize, tick: Option<u32>) -> usize {
         }
         let old = s.current;
         let idle = task_get_kernel_task();
+        assert_eq!((*idle).state == State::Running, old == idle);
+        assert!(!(*idle).queued);
         if tick.is_some() && old != idle && (*old).left > 1 {
             (*old).left -= 1;
             return frame;
         }
         (*old).context = frame;
         match (*old).state {
-            State::Running if old != idle => {
+            State::Running => {
                 (*old).state = State::Ready;
-                s.ready.push(old);
+                if old != idle {
+                    s.ready.push(old);
+                }
             }
             State::Dead => {
                 assert!(s.dead.head.is_null() && old != idle);
                 s.dead.push(old);
             }
-            _ => {}
+            State::Blocked => assert!((*old).queued),
+            State::Ready => unreachable!("current task already queued"),
         }
         let next = s.ready.pop().unwrap_or(idle);
-        assert!(next == idle || (*next).state == State::Ready);
+        assert!((*next).state == State::Ready && !(*next).queued && !(*next).sleeping);
         if old != next {
             s.switches += 1;
             if next == idle {

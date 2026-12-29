@@ -16,9 +16,17 @@ pub fn serial(byte: u8) {
     }
 }
 
+pub fn irq_masked() -> bool {
+    let flags: u64;
+    // SAFETY: EL1 may read its local exception masks.
+    unsafe { asm!("mrs {}, daif", out(reg) flags) }
+    flags & 0x80 != 0
+}
+
 pub fn critical<R>(f: impl FnOnce() -> R) -> R {
     let flags: u64;
-    // SAFETY: EL1, save and mask local IRQs, never suspend in the closure.
+    // SAFETY: EL1, save and mask local IRQs. No shared borrow may
+    // survive a software switch inside the closure.
     unsafe {
         asm!("mrs {}, daif","msr daifset, #2",out(reg)flags);
     }
