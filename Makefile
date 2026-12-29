@@ -88,6 +88,9 @@ endif
 
 .PHONY: test
 test:
+	@mkdir -p build
+	rustc --edition=2024 --test tests/core.rs -o build/unit
+	build/unit
 	$(MAKE) BUILD_DIR=build/test TEST=1 all
 	python3 tests/qemu.py build/test/archanOS.iso
 	$(MAKE) BUILD_DIR=build/panic TEST=1 PANIC_TEST=1 all
