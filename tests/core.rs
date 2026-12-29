@@ -1,5 +1,7 @@
 #[path = "../src/boot.rs"]
 pub mod boot;
+#[path = "../src/channel.rs"]
+mod channel;
 #[path = "../src/console.rs"]
 mod console;
 #[path = "../src/heap.rs"]

@@ -8,6 +8,8 @@ from pathlib import Path
 
 def baseline(trace):
     boot, _, demo = trace.partition("DEMO\n")
+    if "FIFO 40 OK" not in demo:
+        return "two complete bursts"
     if "Task return OK" not in demo or demo.count("Reaped OK") < 3 or "Preempt OK" not in demo:
         return "task return and cleanup"
     if "." not in demo.rsplit("Reaped OK", 1)[1]:
