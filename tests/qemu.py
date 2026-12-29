@@ -30,7 +30,9 @@ def run(image, mode="normal"):
             while True:
                 trace = log.read_text(errors="replace")
                 missing = baseline(trace)
-                if mode == "fault":
+                if mode == "page":
+                    missing = None if "Successfully unmapped page\nEXCEPTION vector=14 ip=" in trace else "page fault"
+                elif mode == "fault":
                     missing = None if re.search(r"EXCEPTION vector=6 ip=0x00[1-9a-f][0-9a-f]{5} error=0x0\n", trace) else "invalid opcode"
                 elif mode == "panic":
                     missing = None if "Boot map OK\nPANIC Rust halt\n" in trace else "Rust panic"

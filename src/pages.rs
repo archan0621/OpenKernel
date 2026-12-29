@@ -85,9 +85,9 @@ impl<const N: usize> Pages<N> {
 mod runtime {
     use super::*;
     use crate::pc::critical;
-    // The legacy VMM identity maps only the first 16 MiB.
-    static mut POOL: Pages<4096> = Pages::new(0);
-    fn with<R>(f: impl FnOnce(&mut Pages<4096>) -> R) -> R {
+    // Limit allocation to the low 128 MiB direct map.
+    static mut POOL: Pages<32768> = Pages::new(0);
+    fn with<R>(f: impl FnOnce(&mut Pages<32768>) -> R) -> R {
         // SAFETY: single CPU, no nesting, no callback blocks or returns a pool borrow.
         critical(|| unsafe { f(&mut *(&raw mut POOL)) })
     }
