@@ -27,11 +27,12 @@ def verify(binary, hz, bits):
         first = (ns*hz+N-1)//N
         rows.append(f"{sample} {sample*N//hz} {start} {ns} {first} {start+first}")
     rows.append(f"{limit} {end} 0 {end+1} {limit+1} {limit+1}")
-    result = subprocess.run([binary, str(hz), str(bits), str(SEED)],
+    factor = N//hz if N % hz == 0 else 0
+    result = subprocess.run([binary, str(hz), str(bits), str(SEED), str(factor)],
                             input="\n".join(rows), text=True, stdout=subprocess.PIPE,
                             check=True, timeout=60)
     error, corrections = map(int, result.stdout.split())
-    return dict(hz=hz, bits=bits, cases=len(rows), seed=SEED, max_approx_ns=error,
+    return dict(hz=hz, bits=bits, cases=len(rows), seed=SEED, factor=factor, max_approx_ns=error,
                 corrections=corrections, backwards=0, early=0, mismatch=0,
                 drift_ns={ppm: ((hz * 86400 * (1_000_000 + ppm)) // 1_000_000)*N//hz - 86400*N
                           for ppm in (-20, 20)})

@@ -10,6 +10,7 @@ fn verify<const P: u8>(e: &Epoch, c: &[u64]) -> u64 {
     let [sample, expected, start, ns, absolute, relative]: [u64; 6] = c.try_into().unwrap();
     let at = |d| e.sample(e.origin().wrapping_add(d)).unwrap();
     assert_eq!(at(sample).timestamp::<P>().0, expected);
+    assert_eq!(at(sample).ns().0, expected);
     let mut corrections = 0;
     for (target, first) in [
         (e.absolute::<P>(MonotonicNs(ns)), absolute),
@@ -36,6 +37,11 @@ fn main() {
     let hz = args[1].parse().unwrap();
     let bits = args[2].parse().unwrap();
     let e = Epoch::new(hz, u64::MAX - 7, bits).unwrap();
+    assert_eq!(e.factor(), args[4].parse::<u32>().ok().filter(|k| *k != 0));
+    for width in [0, 1, 65, u32::MAX] {
+        assert!(Epoch::new(hz, 0, width).is_none());
+    }
+    assert!(Epoch::new(1 << 32, 0, bits).is_none());
     assert!(Epoch::new(0, 0, bits).is_none());
     assert!(Epoch::new(u64::MAX, 0, bits).is_none());
     let origin = e.sample(e.origin()).unwrap();

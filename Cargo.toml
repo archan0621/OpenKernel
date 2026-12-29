@@ -8,6 +8,8 @@ crate-type = ["staticlib"]
 
 [features]
 clock-compare = []
+clock-d = []
+clock-bd = []
 
 [profile.release]
 panic = "abort"

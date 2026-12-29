@@ -27,8 +27,8 @@ def run(*cmd):
     return subprocess.check_output(record(cmd), timeout=120, text=True)
 
 
-def guest(directory, arm, fallback=False):
-    log = directory / "serial.log"
+def guest(directory, arm, fallback=False, *, log=None, marker=None, recorder=record):
+    log = log or directory / "serial.log"
     log.write_bytes(b"")
     cmd = (["qemu-system-aarch64", "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
             "-kernel", directory / "kernel.bin"] if arm else
@@ -36,8 +36,8 @@ def guest(directory, arm, fallback=False):
             "-cdrom", directory / "archanOS.iso"])
     cmd += ["-accel", "tcg", "-smp", "1", "-m", "128M", "-display", "none",
             "-monitor", "none", "-no-reboot", "-serial", f"file:{log}"]
-    marker = "DEMO\n" if fallback else "BENCH DONE\n"
-    with subprocess.Popen(record(cmd)) as vm:
+    marker = marker or ("DEMO\n" if fallback else "BENCH DONE\n")
+    with subprocess.Popen(recorder(cmd)) as vm:
         try:
             end = time.monotonic() + 90
             while marker not in (trace := log.read_text()):
@@ -132,7 +132,7 @@ def main():
     summary += ["## Python integer oracle", "", "Seed, cases, pre-correction error and 24h drift:", ""]
     report["oracle"] = []
     for hz, bits in sorted(fixtures):
-        record([binary, hz, bits, oracle.SEED])
+        record([binary, hz, bits, oracle.SEED, oracle.N//hz if oracle.N % hz == 0 else 0])
         result = oracle.verify(binary, hz, bits)
         report["oracle"].append(result)
         summary.append(f"- {result}")

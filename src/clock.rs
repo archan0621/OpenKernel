@@ -20,6 +20,8 @@ pub struct Epoch {
     mask: u64,
     limit: u64,
     mult: u128,
+    #[cfg(any(test, feature = "clock-d"))]
+    factor: Option<core::num::NonZeroU32>,
 }
 
 impl Epoch {
@@ -36,6 +38,12 @@ impl Epoch {
             mask,
             limit,
             mult: (N << 64) / u128::from(hz),
+            #[cfg(any(test, feature = "clock-d"))]
+            factor: if N as u64 % hz == 0 {
+                core::num::NonZeroU32::new((N as u64 / hz) as u32)
+            } else {
+                None
+            },
         })
     }
     pub fn hz(&self) -> u64 {
@@ -71,6 +79,14 @@ impl CounterInstant<'_> {
         ((self.epoch.mult * u128::from(self.delta.0)) >> 64) as u64
     }
     pub fn ns(self) -> MonotonicNs {
+        #[cfg(any(test, feature = "clock-d"))]
+        if let Some(k) = self.epoch.factor {
+            // d <= floor(u64::MAX * F / N), and k = N/F exactly.
+            return MonotonicNs(self.delta.0 * u64::from(k.get()));
+        }
+        self.corrected()
+    }
+    fn corrected(self) -> MonotonicNs {
         // Truncation loses < 1/2 ns before flooring. Test the next
         // integer by cross multiplication to return the exact floor.
         let lo = self.approx();
@@ -83,6 +99,12 @@ impl CounterInstant<'_> {
 #[cfg(any(test, feature = "clock-compare"))]
 pub mod experiment {
     use super::*;
+    #[cfg(test)]
+    impl Epoch {
+        pub fn factor(&self) -> Option<u32> {
+            self.factor.map(|k| k.get())
+        }
+    }
     pub const A: u8 = 0;
     pub const B: u8 = 1;
     pub const C: u8 = 2;
@@ -96,7 +118,7 @@ pub mod experiment {
         }
         pub fn timestamp<const PATH: u8>(self) -> MonotonicNs {
             if PATH == B {
-                self.ns()
+                self.corrected()
             } else {
                 self.epoch.exact(self.delta)
             }
