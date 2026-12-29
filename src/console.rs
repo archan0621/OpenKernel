@@ -46,20 +46,12 @@ mod output {
     use core::fmt::Write;
     static mut SCREEN: Screen<80, 25> = Screen::new();
 
-    #[unsafe(no_mangle)]
-    extern "C" fn console_putc(b: u8) {
+    fn console_putc(b: u8) {
         pc::critical(|| {
             pc::serial(b);
             // SAFETY: interrupts masked on the sole CPU; faults use serial directly.
             unsafe { (*(&raw mut SCREEN)).put(b, pc::draw) }
         });
-    }
-    #[unsafe(no_mangle)]
-    unsafe extern "C" fn console_puts(ptr: *const core::ffi::c_char) {
-        // SAFETY: legacy callers supply live NUL-terminated strings.
-        for &b in unsafe { core::ffi::CStr::from_ptr(ptr) }.to_bytes() {
-            console_putc(b);
-        }
     }
 
     pub fn write(s: &str) {
@@ -73,10 +65,6 @@ mod output {
             write(s);
             Ok(())
         }
-    }
-    #[unsafe(no_mangle)]
-    extern "C" fn console_putu32(n: u32) {
-        let _ = write!(Output, "{n}");
     }
 }
 #[cfg(not(test))]

@@ -1,9 +1,6 @@
 use crate::{console::write, heap::*, pc};
-use core::{
-    mem::{offset_of, size_of},
-    ptr::null_mut,
-};
-pub type Entry = extern "C" fn();
+use core::{mem::size_of, ptr::null_mut};
+pub type Entry = fn();
 pub const STACK: usize = 16384;
 pub const QUANTUM: u32 = 10;
 const _: () = assert!(State::Blocked as u32 == 2 && State::Dead as u32 == 3);
@@ -34,9 +31,7 @@ pub struct Task {
     created: u32,
     cpu: u32,
 }
-const _: () = assert!(
-    size_of::<Task>() == 92 && offset_of!(Task, context) == 40 && offset_of!(Task, next) == 76
-);
+
 static mut IDLE: Task = Task {
     pid: 0,
     name: [0; 32],
@@ -58,37 +53,26 @@ static mut IDLE: Task = Task {
 static mut PID: u32 = 0;
 use crate::scheduler::*;
 
-#[unsafe(no_mangle)]
-pub extern "C" fn task_get_kernel_task() -> *mut Task {
+pub fn task_get_kernel_task() -> *mut Task {
     &raw mut IDLE
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn task_get_current() -> *mut Task {
+pub fn task_get_current() -> *mut Task {
     scheduler_get_current_task()
 }
 
-#[unsafe(no_mangle)]
-extern "C" fn task_init() {
+pub fn task_init() {
     let before = kmalloc_used_bytes();
     assert!(create(b"failure", entry_probe, 1, usize::MAX).is_null());
     assert_eq!(before, kmalloc_used_bytes());
 }
 
-extern "C" fn entry_probe() {
+fn entry_probe() {
     task_yield();
     write("Task return OK\n");
 }
-#[unsafe(no_mangle)]
-pub extern "C" fn return_probe() -> *mut Task {
+pub fn return_probe() -> *mut Task {
     create(b"probe", entry_probe, 1, STACK)
-}
-
-#[unsafe(no_mangle)]
-extern "C" fn task_create(name: *const i8, entry: Entry, priority: u32) -> *mut Task {
-    // SAFETY: C caller supplies a live NUL-terminated task name.
-    let name = unsafe { core::ffi::CStr::from_ptr(name) };
-    create(name.to_bytes(), entry, priority, STACK)
 }
 
 pub fn create(name: &[u8], entry: Entry, priority: u32, size: usize) -> *mut Task {
@@ -140,8 +124,7 @@ extern "C" fn start() {
     entry();
     task_exit();
 }
-#[unsafe(no_mangle)]
-extern "C" fn task_exit() -> ! {
+fn task_exit() -> ! {
     let t = task_get_current();
     assert_ne!(t, task_get_kernel_task());
     // SAFETY: this task owns its state until the next timer switch.
@@ -154,8 +137,7 @@ extern "C" fn task_exit() -> ! {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn task_destroy(t: *mut Task) {
+pub fn task_destroy(t: *mut Task) {
     assert!(t != task_get_current() && t != task_get_kernel_task());
     // SAFETY: scheduler removed this terminated task from its final queue.
     unsafe {
@@ -166,22 +148,9 @@ pub extern "C" fn task_destroy(t: *mut Task) {
     write("Reaped OK\n");
 }
 
-#[unsafe(no_mangle)]
-extern "C" fn task_print_info(t: *mut Task) {
-    // SAFETY: called before starting the scheduler with a live task.
-    let name = unsafe { (*t).name };
-    write(core::str::from_utf8(&name[..name.iter().position(|b| *b == 0).unwrap()]).unwrap_or("?"));
-    write("\n");
-}
-#[unsafe(no_mangle)]
-extern "C" fn task_unblock(t: *mut Task) {
-    scheduler_unblock_task(t);
-}
-#[unsafe(no_mangle)]
-pub extern "C" fn task_sleep_ticks(n: u32) {
+pub fn task_sleep_ticks(n: u32) {
     scheduler_sleep_current_task(n);
 }
-#[unsafe(no_mangle)]
-extern "C" fn task_yield() {
+fn task_yield() {
     task_sleep_ticks(0);
 }

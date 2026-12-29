@@ -1,180 +1,59 @@
-# Makefile for archanOS
-
-# Tools
+ARCH ?= x86
+PLATFORM ?= pc
+BUILD_DIR = build
 NASM = nasm
-CC = x86_64-elf-gcc
 LD = x86_64-elf-ld
 GRUB_MKRESCUE = i686-elf-grub-mkrescue
 QEMU = qemu-system-i386
-
-# Flags
-NASMFLAGS = -f elf32
-WARNFLAGS = -Wall -Wextra
-CFLAGS = -m32 -ffreestanding -O2 -Iinclude -mno-sse -mno-sse2 -mno-mmx $(WARNFLAGS)
-LDFLAGS = -m elf_i386 -T linker.ld -z noexecstack --gc-sections
-
-# Directories
-BUILD_DIR = build
-ISO_DIR = $(BUILD_DIR)/iso
-GRUB_DIR = $(ISO_DIR)/boot/grub
-
-# Source files
-BOOT_SRC = src/boot.asm
-KERNEL_SRC = src/kernel.c
-FONT_SRC = src/font/font8x16.c
-GDT_FLUSH_SRC = src/arch/x86/gdt_flush.asm
-IDT_FLUSH_SRC = src/arch/x86/idt_flush.asm
-ISR_SRC = src/arch/x86/isr.asm
-IRQ_SRC = src/arch/x86/irq.asm
-MMAP_SRC = src/mem/mmap.c
-CONTEXT_SWITCH_SRC = src/arch/x86/context_switch.asm
-
-# Object files
-BOOT_OBJ = $(BUILD_DIR)/boot.o
-KERNEL_OBJ = $(BUILD_DIR)/kernel.o
-FONT_OBJ = $(BUILD_DIR)/font8x16.o
-GDT_FLUSH_OBJ = $(BUILD_DIR)/gdt_flush.o
-IDT_FLUSH_OBJ = $(BUILD_DIR)/idt_flush.o
-ISR_OBJ = $(BUILD_DIR)/isr.o
-IRQ_OBJ = $(BUILD_DIR)/irq.o
-MMAP_OBJ = $(BUILD_DIR)/mmap.o
-CONTEXT_SWITCH_OBJ = $(BUILD_DIR)/context_switch.o
-
-# All object files
-OBJS = $(BOOT_OBJ) $(KERNEL_OBJ) $(FONT_OBJ) $(GDT_FLUSH_OBJ) $(IDT_FLUSH_OBJ) $(ISR_OBJ) $(IRQ_OBJ) $(MMAP_OBJ) $(CONTEXT_SWITCH_OBJ)
-
-# Output files
-KERNEL_ELF = $(BUILD_DIR)/kernel.elf
-KERNEL_BIN = $(ISO_DIR)/boot/kernel.bin
 ISO = $(BUILD_DIR)/archanOS.iso
+ELF = $(BUILD_DIR)/kernel.elf
+RUST_LIB = target/i386/release/libopenkernel.a
+OBJS = $(addprefix $(BUILD_DIR)/,boot.o gdt_flush.o idt_flush.o isr.o irq.o)
+MODE ?= 0
 
-# Default target
+.PHONY: all clean rebuild run test FORCE unit
 all: $(ISO)
 
-PANIC_TEST ?= 0
-ifdef PAGE_TEST
-CFLAGS += -DPAGE_TEST
-endif
-ifdef FAULT_TEST
-CFLAGS += -DFAULT_TEST
-endif
-CFLAGS += -DPANIC_TEST=$(PANIC_TEST)
-RUST_LIB = target/i386/release/libopenkernel.a
-OBJS += $(RUST_LIB)
+$(BUILD_DIR)/%.o: src/arch/x86/%.asm
+	@mkdir -p $(BUILD_DIR)
+	$(NASM) -f elf32 $< -o $@
 
-.PHONY: FORCE
+$(BUILD_DIR)/boot.o: src/boot.asm FORCE
+	@mkdir -p $(BUILD_DIR)
+	$(NASM) -f elf32 -DMODE=$(MODE) $< -o $@
+
 $(RUST_LIB): FORCE
-	cargo build --release --target i386.json -Zbuild-std=core,alloc -Zbuild-std-features=compiler-builtins-mem
+	cargo build --locked --release --target i386.json -Zbuild-std=core,alloc -Zbuild-std-features=compiler-builtins-mem
 
-ifeq ($(TEST),1)
-CFLAGS += -DKERNEL_TEST
-endif
+$(ELF): $(OBJS) $(RUST_LIB) linker.ld
+	$(LD) -m elf_i386 -T linker.ld -z noexecstack --gc-sections -o $@ $(OBJS) $(RUST_LIB)
 
-.PHONY: test
-test:
+$(ISO): $(ELF) res/grub.cfg
+	mkdir -p $(BUILD_DIR)/iso/boot/grub
+	cp $(ELF) $(BUILD_DIR)/iso/boot/kernel.bin
+	cp res/grub.cfg $(BUILD_DIR)/iso/boot/grub/
+	$(GRUB_MKRESCUE) -o $@ $(BUILD_DIR)/iso
+
+run: all
+	$(QEMU) -cdrom $(ISO) -no-reboot -no-shutdown -serial stdio
+
+unit:
 	@mkdir -p build
 	rustc --edition=2024 --test tests/core.rs -o build/unit
 	build/unit
-	$(MAKE) BUILD_DIR=build/test TEST=1 all
+
+test: unit
+	$(MAKE) BUILD_DIR=build/test MODE=1
 	python3 tests/qemu.py build/test/archanOS.iso
-	$(MAKE) BUILD_DIR=build/panic TEST=1 PANIC_TEST=1 all
+	$(MAKE) BUILD_DIR=build/panic MODE=2
 	python3 tests/qemu.py build/panic/archanOS.iso panic
-	$(MAKE) BUILD_DIR=build/fault TEST=1 FAULT_TEST=1 all
+	$(MAKE) BUILD_DIR=build/fault MODE=3
 	python3 tests/qemu.py build/fault/archanOS.iso fault
-	$(MAKE) BUILD_DIR=build/page TEST=1 PAGE_TEST=1 all
+	$(MAKE) BUILD_DIR=build/page MODE=4
 	python3 tests/qemu.py build/page/archanOS.iso page
 
-# Create ISO
-$(ISO): $(KERNEL_BIN) $(GRUB_DIR)/grub.cfg | $(ISO_DIR)
-	@echo "Creating ISO image..."
-	$(GRUB_MKRESCUE) -o $(ISO) $(ISO_DIR)
-	@echo "✅ ISO image $(ISO) created successfully"
-
-# Copy kernel binary to ISO directory
-$(KERNEL_BIN): $(KERNEL_ELF) | $(ISO_DIR)/boot
-	cp $(KERNEL_ELF) $(KERNEL_BIN)
-
-# Copy GRUB config
-$(GRUB_DIR)/grub.cfg: res/grub.cfg | $(GRUB_DIR)
-	cp res/grub.cfg $(GRUB_DIR)/grub.cfg
-
-# Create directories
-$(ISO_DIR)/boot:
-	@mkdir -p $(ISO_DIR)/boot
-
-$(GRUB_DIR):
-	@mkdir -p $(GRUB_DIR)
-
-# Link kernel
-$(KERNEL_ELF): $(OBJS) linker.ld
-	@echo "Linking kernel..."
-	$(LD) $(LDFLAGS) -o $(KERNEL_ELF) $(OBJS)
-
-# Compile boot loader
-$(BOOT_OBJ): $(BOOT_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling boot loader..."
-	$(NASM) $(NASMFLAGS) $(BOOT_SRC) -o $(BOOT_OBJ)
-
-# Compile kernel
-$(KERNEL_OBJ): $(KERNEL_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling kernel..."
-	$(CC) $(CFLAGS) -c $(KERNEL_SRC) -o $(KERNEL_OBJ)
-
-# Compile font
-$(FONT_OBJ): $(FONT_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling font..."
-	$(CC) $(CFLAGS) -c $(FONT_SRC) -o $(FONT_OBJ)
-
-# Compile GDT flush (assembly)
-$(GDT_FLUSH_OBJ): $(GDT_FLUSH_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling GDT flush..."
-	$(NASM) $(NASMFLAGS) $(GDT_FLUSH_SRC) -o $(GDT_FLUSH_OBJ)
-
-# Compile IDT flush (assembly)
-$(IDT_FLUSH_OBJ): $(IDT_FLUSH_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling IDT flush..."
-	$(NASM) $(NASMFLAGS) $(IDT_FLUSH_SRC) -o $(IDT_FLUSH_OBJ)
-
-# Compile ISR (assembly)
-$(ISR_OBJ): $(ISR_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling ISR..."
-	$(NASM) $(NASMFLAGS) $(ISR_SRC) -o $(ISR_OBJ)
-
-# Compile IRQ (assembly)
-$(IRQ_OBJ): $(IRQ_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling IRQ..."
-	$(NASM) $(NASMFLAGS) $(IRQ_SRC) -o $(IRQ_OBJ)
-
-# Compile MMAP
-$(MMAP_OBJ): $(MMAP_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling MMAP..."
-	$(CC) $(CFLAGS) -c $(MMAP_SRC) -o $(MMAP_OBJ)
-
-# Compile Context Switch (assembly)
-$(CONTEXT_SWITCH_OBJ): $(CONTEXT_SWITCH_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling Context Switch..."
-	$(NASM) $(NASMFLAGS) $(CONTEXT_SWITCH_SRC) -o $(CONTEXT_SWITCH_OBJ)
-
-# Clean build artifacts
 clean:
-	@echo "Cleaning build directory..."
-	rm -rf $(BUILD_DIR)
+	rm -rf build
 
-# Rebuild everything
-rebuild: clean all
-
-# Run in QEMU
-run: $(ISO)
-	$(QEMU) -cdrom $(ISO) -no-reboot -no-shutdown
-
-# Phony targets
-.PHONY: all clean rebuild run
+rebuild: clean
+	$(MAKE) all

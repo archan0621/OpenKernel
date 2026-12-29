@@ -91,34 +91,27 @@ mod runtime {
         // SAFETY: single CPU, no nesting, no callback blocks or returns a pool borrow.
         critical(|| unsafe { f(&mut *(&raw mut POOL)) })
     }
-    #[unsafe(no_mangle)]
-    extern "C" fn pmm_init(_: u32, _: *const u8) {
+    pub fn pmm_init() {
         // SAFETY: initialized once before PMM, never mutated after boot.
         let info = unsafe { (*(&raw const crate::BOOT)).as_ref().unwrap() };
         with(|p| p.init(info));
     }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn pmm_alloc_pages(n: usize) -> *mut u8 {
+    pub fn pmm_alloc_pages(n: usize) -> *mut u8 {
         with(|p| p.take(n)).and_then(Phys::address).unwrap_or(0) as *mut u8
     }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn pmm_alloc_page() -> *mut u8 {
+    pub fn pmm_alloc_page() -> *mut u8 {
         pmm_alloc_pages(1)
     }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn pmm_free_pages_range(ptr: *mut u8, n: usize) -> bool {
+    pub fn pmm_free_pages_range(ptr: *mut u8, n: usize) -> bool {
         with(|p| p.release(ptr.addr(), n))
     }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn pmm_free_page(ptr: *mut u8) -> bool {
+    pub fn pmm_free_page(ptr: *mut u8) -> bool {
         pmm_free_pages_range(ptr, 1)
     }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn pmm_get_free_pages() -> usize {
+    pub fn pmm_get_free_pages() -> usize {
         with(|p| p.free)
     }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn pmm_total_pages() -> usize {
+    pub fn pmm_total_pages() -> usize {
         with(|p| p.total)
     }
 }

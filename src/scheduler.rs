@@ -73,31 +73,26 @@ fn with<R>(f: impl FnOnce(&mut Scheduler) -> R) -> R {
     // SAFETY: single CPU. Callbacks never re-enter or suspend the scheduler.
     pc::critical(|| unsafe { f(&mut *(&raw mut S)) })
 }
-#[unsafe(no_mangle)]
-pub extern "C" fn scheduler_init() {
+pub fn scheduler_init() {
     with(|s| s.current = task_get_kernel_task());
 }
-#[unsafe(no_mangle)]
-pub extern "C" fn scheduler_get_current_task() -> *mut Task {
+pub fn scheduler_get_current_task() -> *mut Task {
     with(|s| s.current)
 }
-#[unsafe(no_mangle)]
-pub extern "C" fn scheduler_add_task(t: *mut Task) {
+pub fn scheduler_add_task(t: *mut Task) {
     // SAFETY: creator hands off a new task before IRQ enable.
     with(|s| unsafe {
         assert!((*t).state == State::Ready);
         s.ready.push(t);
     });
 }
-#[unsafe(no_mangle)]
-pub extern "C" fn scheduler_reap_terminated_tasks() {
+pub fn scheduler_reap_terminated_tasks() {
     while let Some(t) = with(|s| s.dead.pop()) {
         task_destroy(t);
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn scheduler_block_current_task() {
+pub fn scheduler_block_current_task() {
     // SAFETY: wait queue registration and transition occur with IRQs masked.
     with(|s| unsafe {
         assert!(s.current != task_get_kernel_task() && (*s.current).state == State::Running);
@@ -191,14 +186,13 @@ fn spin(id: u32) {
         write("Preempt OK\n");
     }
 }
-extern "C" fn first() {
+fn first() {
     spin(0);
 }
-extern "C" fn second() {
+fn second() {
     spin(1);
 }
-#[unsafe(no_mangle)]
-pub extern "C" fn preemption_test() {
+pub fn preemption_test() {
     for entry in [first as Entry, second] {
         scheduler_add_task(create(b"cpu", entry, 1, STACK));
     }

@@ -2,8 +2,7 @@ const HZ: u64 = 100;
 pub fn millis(ticks: u64) -> u64 {
     ticks.saturating_mul(1000 / HZ)
 }
-#[unsafe(no_mangle)]
-pub extern "C" fn sleep_ticks(ms: u32) -> u32 {
+pub fn sleep_ticks(ms: u32) -> u32 {
     (u64::from(ms) * HZ).div_ceil(1000) as u32
 }
 
