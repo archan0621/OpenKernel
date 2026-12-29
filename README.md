@@ -2,6 +2,11 @@
 
 ## Migration baseline
 
+Install rustup and run `make`. The pinned nightly enables Cargo
+`-Zbuild-std=core` with compiler memory routines for the custom i386
+soft-float target. No libc or unwinder is linked. The entry stub aligns
+ESP to 16 before cdecl calls. The test also boots a panic probe.
+
 Run `make clean` then `make test` with Python 3 and QEMU. The host stops
 the test VM on success, failure or a 20-second deadline. Inspect
 `build/test/archanOS.log` for the serial trace. Interactive `make run`

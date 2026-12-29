@@ -7,7 +7,7 @@ from pathlib import Path
 
 def baseline(trace):
     boot, _, demo = trace.partition("DEMO\n")
-    for marker in ("Allocated 3 pages", "Freed 3 pages", "Physical address lookup successful",
+    for marker in ("Rust entry OK", "Allocated 3 pages", "Freed 3 pages", "Physical address lookup successful",
                    "Successfully unmapped page", "Allocated 8192 bytes", "Heap reuse OK",
                    "Double free correctly detected", "Queue OK"):
         if marker not in boot:
@@ -17,7 +17,8 @@ def baseline(trace):
             return f"{count} occurrences of {event}"
 
 
-def run(image):
+def run(image, mode="normal"):
+    assert (image.parent / "kernel.elf").read_bytes()[:5] == b"\x7fELF\x01"
     log = image.with_suffix(".log")
     log.write_bytes(b"")
     command = ["qemu-system-i386", "-cdrom", str(image), "-display", "none",
@@ -28,7 +29,9 @@ def run(image):
             while True:
                 trace = log.read_text(errors="replace")
                 missing = baseline(trace)
-                if any(s in trace.lower() for s in ("panic", "exception", "!")):
+                if mode == "panic":
+                    missing = None if "Rust entry OK\nPANIC Rust halt\n" in trace else "Rust panic"
+                elif any(s in trace.lower() for s in ("panic", "exception", "!")):
                     raise SystemExit(f"kernel failure: {log}")
                 if vm.poll() is not None or time.monotonic() >= deadline:
                     raise SystemExit(f"exit or timeout waiting for {missing}: {log}")
@@ -41,4 +44,4 @@ def run(image):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]))
+    run(Path(sys.argv[1]), *sys.argv[2:])

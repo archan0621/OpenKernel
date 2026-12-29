@@ -11,7 +11,7 @@ QEMU = qemu-system-i386
 NASMFLAGS = -f elf32
 WARNFLAGS = -Wall -Wextra
 CFLAGS = -m32 -ffreestanding -O2 -Iinclude -mno-sse -mno-sse2 -mno-mmx $(WARNFLAGS)
-LDFLAGS = -m elf_i386 -T linker.ld
+LDFLAGS = -m elf_i386 -T linker.ld -z noexecstack --gc-sections
 
 # Directories
 BUILD_DIR = build
@@ -73,6 +73,15 @@ ISO = $(BUILD_DIR)/archanOS.iso
 # Default target
 all: $(ISO)
 
+PANIC_TEST ?= 0
+CFLAGS += -DPANIC_TEST=$(PANIC_TEST)
+RUST_LIB = target/i386/release/libopenkernel.a
+OBJS += $(RUST_LIB)
+
+.PHONY: FORCE
+$(RUST_LIB): FORCE
+	cargo build --release --target i386.json -Zbuild-std=core -Zbuild-std-features=compiler-builtins-mem
+
 ifeq ($(TEST),1)
 CFLAGS += -DKERNEL_TEST
 endif
@@ -81,6 +90,8 @@ endif
 test:
 	$(MAKE) BUILD_DIR=build/test TEST=1 all
 	python3 tests/qemu.py build/test/archanOS.iso
+	$(MAKE) BUILD_DIR=build/panic TEST=1 PANIC_TEST=1 all
+	python3 tests/qemu.py build/panic/archanOS.iso panic
 
 # Create ISO
 $(ISO): $(KERNEL_BIN) $(GRUB_DIR)/grub.cfg | $(ISO_DIR)
