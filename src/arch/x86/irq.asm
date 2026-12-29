@@ -29,7 +29,11 @@ irq0:
     
     ; Call scheduler handler
     ; ✅ 핵심: esp를 전달하면 scheduler가 esp를 교체할 수 있음!
-    push esp                        ; pass pointer to stack frame
+    cld
+    mov ebp, esp
+    and esp, -16
+    sub esp, 12
+    push ebp
     call scheduler_irq_handler      ; 스케줄러 호출
     mov esp, eax                    ; 새 esp 적용! (반환값)
     
@@ -93,9 +97,13 @@ irq_common_stub:
     mov gs, ax
 
     ; Call C handler
-    push esp    ; pass pointer to stack frame
+    cld
+    mov ebp, esp
+    and esp, -16
+    sub esp, 12
+    push ebp
     call irq_handler
-    add esp, 4  ; clean up stack
+    mov esp, ebp
 
     ; Restore segment registers
     pop gs
@@ -111,4 +119,14 @@ irq_common_stub:
 
     ; Return from interrupt
     iret
+
+section .rodata
+align 4
+global irq_table
+irq_table:
+%assign i 0
+%rep 16
+    dd irq%+i
+%assign i i+1
+%endrep
 

@@ -124,6 +124,9 @@ void kernel_main(uint32_t magic, void* mbinfo) {
 
     // Initialize IDT
     idt_init();
+#ifdef FAULT_TEST
+    __asm__ volatile("ud2");
+#endif
 
 	mmap_dump(magic, mbinfo);
     

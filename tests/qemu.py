@@ -1,4 +1,5 @@
 """Bounded, headless regression boot. Keep the complete serial trace."""
+import re
 import subprocess
 import sys
 import time
@@ -29,7 +30,9 @@ def run(image, mode="normal"):
             while True:
                 trace = log.read_text(errors="replace")
                 missing = baseline(trace)
-                if mode == "panic":
+                if mode == "fault":
+                    missing = None if re.search(r"EXCEPTION vector=6 ip=0x00[1-9a-f][0-9a-f]{5} error=0x0\n", trace) else "invalid opcode"
+                elif mode == "panic":
                     missing = None if "Boot map OK\nPANIC Rust halt\n" in trace else "Rust panic"
                 elif any(s in trace.lower() for s in ("panic", "exception", "!")):
                     raise SystemExit(f"kernel failure: {log}")

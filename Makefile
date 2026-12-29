@@ -22,9 +22,7 @@ GRUB_DIR = $(ISO_DIR)/boot/grub
 BOOT_SRC = src/boot.asm
 KERNEL_SRC = src/kernel.c
 FONT_SRC = src/font/font8x16.c
-GDT_SRC = src/arch/x86/gdt.c
 GDT_FLUSH_SRC = src/arch/x86/gdt_flush.asm
-IDT_SRC = src/arch/x86/idt.c
 IDT_FLUSH_SRC = src/arch/x86/idt_flush.asm
 ISR_SRC = src/arch/x86/isr.asm
 IRQ_SRC = src/arch/x86/irq.asm
@@ -42,9 +40,7 @@ CONTEXT_SWITCH_SRC = src/arch/x86/context_switch.asm
 BOOT_OBJ = $(BUILD_DIR)/boot.o
 KERNEL_OBJ = $(BUILD_DIR)/kernel.o
 FONT_OBJ = $(BUILD_DIR)/font8x16.o
-GDT_OBJ = $(BUILD_DIR)/gdt.o
 GDT_FLUSH_OBJ = $(BUILD_DIR)/gdt_flush.o
-IDT_OBJ = $(BUILD_DIR)/idt.o
 IDT_FLUSH_OBJ = $(BUILD_DIR)/idt_flush.o
 ISR_OBJ = $(BUILD_DIR)/isr.o
 IRQ_OBJ = $(BUILD_DIR)/irq.o
@@ -59,7 +55,7 @@ CHANNEL_OBJ = $(BUILD_DIR)/channel.o
 CONTEXT_SWITCH_OBJ = $(BUILD_DIR)/context_switch.o
 
 # All object files
-OBJS = $(BOOT_OBJ) $(KERNEL_OBJ) $(FONT_OBJ) $(GDT_OBJ) $(GDT_FLUSH_OBJ) $(IDT_OBJ) $(IDT_FLUSH_OBJ) $(ISR_OBJ) $(IRQ_OBJ) $(MMAP_OBJ) $(PMM_OBJ) $(VMM_OBJ) $(VMM_FLUSH_OBJ) $(KMALLOC_OBJ) $(TASK_OBJ) $(SCHEDULER_OBJ) $(CHANNEL_OBJ) $(CONTEXT_SWITCH_OBJ)
+OBJS = $(BOOT_OBJ) $(KERNEL_OBJ) $(FONT_OBJ) $(GDT_FLUSH_OBJ) $(IDT_FLUSH_OBJ) $(ISR_OBJ) $(IRQ_OBJ) $(MMAP_OBJ) $(PMM_OBJ) $(VMM_OBJ) $(VMM_FLUSH_OBJ) $(KMALLOC_OBJ) $(TASK_OBJ) $(SCHEDULER_OBJ) $(CHANNEL_OBJ) $(CONTEXT_SWITCH_OBJ)
 
 # Output files
 KERNEL_ELF = $(BUILD_DIR)/kernel.elf
@@ -70,6 +66,9 @@ ISO = $(BUILD_DIR)/archanOS.iso
 all: $(ISO)
 
 PANIC_TEST ?= 0
+ifdef FAULT_TEST
+CFLAGS += -DFAULT_TEST
+endif
 CFLAGS += -DPANIC_TEST=$(PANIC_TEST)
 RUST_LIB = target/i386/release/libopenkernel.a
 OBJS += $(RUST_LIB)
@@ -91,6 +90,8 @@ test:
 	python3 tests/qemu.py build/test/archanOS.iso
 	$(MAKE) BUILD_DIR=build/panic TEST=1 PANIC_TEST=1 all
 	python3 tests/qemu.py build/panic/archanOS.iso panic
+	$(MAKE) BUILD_DIR=build/fault TEST=1 FAULT_TEST=1 all
+	python3 tests/qemu.py build/fault/archanOS.iso fault
 
 # Create ISO
 $(ISO): $(KERNEL_BIN) $(GRUB_DIR)/grub.cfg | $(ISO_DIR)
@@ -136,23 +137,11 @@ $(FONT_OBJ): $(FONT_SRC)
 	@echo "Compiling font..."
 	$(CC) $(CFLAGS) -c $(FONT_SRC) -o $(FONT_OBJ)
 
-# Compile GDT
-$(GDT_OBJ): $(GDT_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling GDT..."
-	$(CC) $(CFLAGS) -c $(GDT_SRC) -o $(GDT_OBJ)
-
 # Compile GDT flush (assembly)
 $(GDT_FLUSH_OBJ): $(GDT_FLUSH_SRC)
 	@mkdir -p $(BUILD_DIR)
 	@echo "Compiling GDT flush..."
 	$(NASM) $(NASMFLAGS) $(GDT_FLUSH_SRC) -o $(GDT_FLUSH_OBJ)
-
-# Compile IDT
-$(IDT_OBJ): $(IDT_SRC)
-	@mkdir -p $(BUILD_DIR)
-	@echo "Compiling IDT..."
-	$(CC) $(CFLAGS) -c $(IDT_SRC) -o $(IDT_OBJ)
 
 # Compile IDT flush (assembly)
 $(IDT_FLUSH_OBJ): $(IDT_FLUSH_SRC)
