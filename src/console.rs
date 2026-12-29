@@ -46,7 +46,6 @@ mod output {
     #[cfg(target_arch = "x86")]
     use super::Screen;
     use crate::platform;
-    #[cfg(target_arch = "x86")]
     use core::fmt::Write;
     #[cfg(target_arch = "x86")]
     static mut SCREEN: Screen<80, 25> = Screen::new();
@@ -67,9 +66,7 @@ mod output {
             console_putc(b);
         }
     }
-    #[cfg(target_arch = "x86")]
     pub struct Output;
-    #[cfg(target_arch = "x86")]
     impl Write for Output {
         fn write_str(&mut self, s: &str) -> core::fmt::Result {
             write(s);
