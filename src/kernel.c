@@ -133,6 +133,7 @@ void kernel_main(uint32_t magic, void* mbinfo) {
     // Initialize PMM
     console_puts("\n[PMM] Initializing...\n");
     pmm_init(magic, mbinfo);
+    uint32_t before = pmm_get_free_pages();
     
     // Test: Allocate and free pages
     console_puts("[PMM] Testing page allocation...\n");
@@ -149,6 +150,8 @@ void kernel_main(uint32_t magic, void* mbinfo) {
         pmm_free_page(page1);
         pmm_free_page(page2);
         pmm_free_page(page3);
+        if (before != pmm_get_free_pages() || before > pmm_total_pages()) hlt_loop();
+        console_puts("Page balance OK\n");
         
         console_puts("[PMM] Freed 3 pages\n");
         console_puts("[PMM] Free pages after free: ");
