@@ -33,7 +33,10 @@ pub fn program(w: crate::shot::Write) {
                 return;
             }
             Write::Relative(n) => asm!("msr cntp_tval_el0,{}",in(reg)u64::from(n)),
+            #[cfg(feature = "timer-test")]
             Write::Absolute(n) => asm!("msr cntp_cval_el0,{}",in(reg)n),
+            #[cfg(not(feature = "timer-test"))]
+            Write::Absolute(_) => unreachable!("TVAL-only production policy"),
         }
         asm!("msr cntp_ctl_el0,{}","isb",in(reg)1u64);
     }

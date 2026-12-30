@@ -36,18 +36,30 @@ pub struct Timer<const N: usize> {
     slots: [Option<Alarm>; N],
     pub armed: Option<u64>,
     pub checkpoint: Option<u64>,
+    #[cfg(any(test, feature = "timer-test"))]
     row: u8,
+    #[cfg(any(test, feature = "timer-test"))]
     col: u8,
     dirty: bool,
 }
 impl<const N: usize> Timer<N> {
+    fn policy(&self) -> (u8, u8) {
+        #[cfg(any(test, feature = "timer-test"))]
+        return (self.row, self.col);
+        #[cfg(not(any(test, feature = "timer-test")))]
+        return (crate::timer::CELL / 3, crate::timer::CELL % 3);
+    }
     pub const fn new(cell: u8) -> Self {
         assert!(cell < 9);
+        #[cfg(not(any(test, feature = "timer-test")))]
+        assert!(cell == crate::timer::CELL);
         Self {
             slots: [None; N],
             armed: None,
             checkpoint: None,
+            #[cfg(any(test, feature = "timer-test"))]
             row: cell / 3,
+            #[cfg(any(test, feature = "timer-test"))]
             col: cell % 3,
             dirty: false,
         }
@@ -95,7 +107,7 @@ impl<const N: usize> Timer<N> {
         let now = t.ns().0;
         let count = raw.wrapping_sub(e.origin()) & (u64::MAX >> (64 - e.bits()));
         while let Some(a) = self.earliest() {
-            if if self.row == 2 {
+            if if self.policy().0 == 2 {
                 a.value > count
             } else {
                 a.ns > now
@@ -110,7 +122,7 @@ impl<const N: usize> Timer<N> {
             *slot = None;
             deliver(a, now);
         }
-        if self.col != 0
+        if self.policy().1 != 0
             || self.armed != self.earliest().map(|a| a.ns)
             || self.checkpoint == Some(0)
         {
@@ -120,7 +132,7 @@ impl<const N: usize> Timer<N> {
     fn program(&mut self, e: &Epoch, d: &mut impl Device, raw: u64, now: u64, count: u64) {
         let next = self.earliest();
         let key = next.map(|a| a.ns);
-        if self.col != 0 && self.armed == key && self.checkpoint.is_none_or(|c| count < c) {
+        if self.policy().1 != 0 && self.armed == key && self.checkpoint.is_none_or(|c| count < c) {
             return;
         }
         self.armed = key;
@@ -130,7 +142,7 @@ impl<const N: usize> Timer<N> {
             return;
         };
         let (hz, max, native) = d.range();
-        let distance = match self.row {
+        let distance = match self.policy().0 {
             0 => ceil(a.value.saturating_sub(now.saturating_sub(a.base)), hz, NS),
             1 => ceil(a.ns.saturating_sub(now), hz, NS),
             _ => {
@@ -140,7 +152,7 @@ impl<const N: usize> Timer<N> {
         };
         let n = distance.clamp(if native { 1 } else { 2 }, u64::from(max));
         self.checkpoint = Some(count + ceil(n, e.hz(), hz));
-        if native && self.row == 2 {
+        if native && self.policy().0 == 2 {
             // Preserve all physical high bits, even for a masked epoch origin.
             d.write(Write::Absolute(raw.wrapping_add(n)));
         } else {
@@ -176,7 +188,7 @@ impl<const N: usize, D: Device> Batch<'_, N, D> {
                 id,
                 ns,
                 base,
-                value: match t.row {
+                value: match t.policy().0 {
                     0 => ns - base,
                     1 => ns,
                     _ => ceil(ns, e.hz(), NS),
@@ -191,7 +203,7 @@ impl<const N: usize, D: Device> Batch<'_, N, D> {
         }
         t.slots[slot] = item;
         t.dirty = true;
-        if t.col != 2 {
+        if t.policy().1 != 2 {
             let count = raw.wrapping_sub(e.origin()) & (u64::MAX >> (64 - e.bits()));
             t.program(e, self.d, raw, now, count);
         }

@@ -16,7 +16,10 @@ impl Device for Hardware {
     }
 }
 
-const CELL: u8 = 4;
+#[cfg(target_arch = "x86")]
+pub(crate) const CELL: u8 = 4;
+#[cfg(target_arch = "aarch64")]
+pub(crate) const CELL: u8 = 5;
 static mut T: Timer<1> = Timer::new(CELL);
 static mut OVERDUE: Option<u64> = None;
 pub fn start() {
