@@ -31,3 +31,10 @@ unexplained IRQs, drift or wakeups. Inspect worst cases and single-only
 ranking. Within noise prefer simpler immediate commits then smaller code.
 Confirm separately before enabling. Otherwise use verified B1. Keep periodic
 fallback if scheduler compatibility fails. Never infer physical power.
+
+Selection record before confirmation: PC A2 and B2 differ by 1.20 points
+within 1.95% reference noise. Equal commit model. Standalone .text+.rodata
+58082 vs 58050 bytes, so nominate B2.
+virt A2 and B2 differ by 0.04 points within 3.86% noise. Identical
+53462-byte text+rodata totals: nominate B2 by the higher point estimate.
+C2's lower confidence bound was negative.

@@ -49,6 +49,7 @@ fn simulate(cell: u8, native: bool, hz: u64, width: u32, n: u32) {
     let mut t = Timer::<4>::new(cell);
     let mut slots = [None; 4];
     let mut seed = 73100u32;
+    let mut effective_count = 0;
     let ns = |raw: u64| (raw.wrapping_sub(origin) as u128 * 1_000_000_000 / hz as u128) as u64;
     for i in 0..=n {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -84,6 +85,7 @@ fn simulate(cell: u8, native: bool, hz: u64, width: u32, n: u32) {
             if !effective {
                 continue;
             }
+            effective_count += 1;
         }
         let now = ns(d.read_at);
         let mut want = vec![];
@@ -104,16 +106,75 @@ fn simulate(cell: u8, native: bool, hz: u64, width: u32, n: u32) {
         d.raw = d.raw.wrapping_add(2);
     }
     assert!(t.earliest().is_none());
+    if n > 10000 {
+        assert!(effective_count >= 100000);
+        println!("Effective mutations {effective_count}");
+    }
+}
+fn boundaries(cell: u8, native: bool) {
+    let hz = if native { 62_500_000 } else { 100_000_000 };
+    let e = Epoch::new(hz, 0, 64).unwrap();
+    for width in [1, 2, 3, 126, 127, 128] {
+        let mut d = Fake {
+            hz,
+            native,
+            raw: 0,
+            read_at: 0,
+            last: Write::Off,
+        };
+        let mut t = Timer::<1>::new(cell);
+        let rate = if native { hz } else { 1193182 };
+        let end = width * 1_000_000_000 / rate + 1;
+        let mut seen = vec![];
+        t.batch(
+            &e,
+            &mut d,
+            |a, _| seen.push(a.id),
+            |b| b.set(0, 1, Some(When::At(end))),
+        )
+        .unwrap();
+        if !seen.is_empty() {
+            assert!(end <= d.read_at * 1_000_000_000 / hz);
+            continue;
+        }
+        let eligible = (end * hz + 999_999_999) / 1_000_000_000;
+        d.raw = eligible - 1;
+        t.interrupt(&e, &mut d, |_, _| panic!("early"));
+        d.raw = eligible;
+        t.batch(
+            &e,
+            &mut d,
+            |_, _| panic!("cancel lost"),
+            |b| b.set(0, 2, None),
+        )
+        .unwrap();
+        t.interrupt(&e, &mut d, |_, _| panic!("stale"));
+        assert_eq!(d.last, Write::Off);
+        t.batch(
+            &e,
+            &mut d,
+            |_, _| panic!(),
+            |b| {
+                b.set(0, 3, Some(When::At(e.max_ns())))?;
+                b.set(0, 4, Some(When::After(u64::MAX)))
+            },
+        )
+        .unwrap_err();
+        assert_eq!(t.earliest().unwrap().id, 3);
+        assert_eq!(t.armed, Some(e.max_ns()));
+        assert_ne!(d.last, Write::Off);
+    }
 }
 fn main() {
     for native in [false, true] {
         for cell in 0..9 {
+            boundaries(cell, native);
             simulate(
                 cell,
                 native,
                 if native { 62500000 } else { 100000000 },
                 if native { 56 } else { 64 },
-                120000,
+                150000,
             );
             simulate(cell, native, 24000000, 24, 1000);
             simulate(cell, native, 123456789, 32, 1000);
@@ -121,4 +182,15 @@ fn main() {
         }
     }
     assert_eq!(phase(10000000, 125000000), (130000000, 12));
+    let mut naive = 0;
+    let mut locked = PERIOD;
+    for _ in 0..1000 {
+        naive += PERIOD + 50_000;
+        locked = phase(locked, locked + 50_000).0;
+    }
+    println!(
+        "Injected handler delay 50000 ns x1000: naive drift {} ns locked {} ns",
+        naive - 1000 * PERIOD,
+        locked - 1001 * PERIOD
+    );
 }
