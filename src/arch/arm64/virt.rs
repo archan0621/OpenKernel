@@ -22,6 +22,22 @@ pub fn counter() -> u64 {
     value
 }
 mod fdt;
+pub fn program(w: crate::shot::Write) {
+    use crate::shot::Write;
+    // SAFETY: sole EL1 physical timer owner; caller masks local IRQs.
+    // Publish the compare value before enabling and deassert before EOI.
+    unsafe {
+        match w {
+            Write::Off => {
+                asm!("msr cntp_ctl_el0,xzr", "isb");
+                return;
+            }
+            Write::Relative(n) => asm!("msr cntp_tval_el0,{}",in(reg)u64::from(n)),
+            Write::Absolute(n) => asm!("msr cntp_cval_el0,{}",in(reg)n),
+        }
+        asm!("msr cntp_ctl_el0,{}","isb",in(reg)1u64);
+    }
+}
 
 pub fn serial(byte: u8) {
     let uart = 0x09000000 as *mut u32;
@@ -67,6 +83,18 @@ pub fn cpu_idle() {
     // completes on pending IRQ even while masked; resume with IRQs enabled.
     unsafe {
         asm!("msr daifset,#2", "wfi", "msr daifclr,#2", "isb");
+    }
+}
+#[cfg(feature = "timer-test")]
+pub fn probe_window() {
+    // SAFETY: boot probe owns DAIF.I, no timer borrow is live.
+    unsafe { asm!("msr daifclr,#2", "isb", "msr daifset,#2") }
+}
+#[cfg(feature = "timer-test")]
+pub fn probe_idle() {
+    // SAFETY: test owner enters masked. A pending PPI wakes WFI.
+    unsafe {
+        asm!("wfi", "msr daifclr,#2", "isb", "msr daifset,#2");
     }
 }
 

@@ -6,7 +6,14 @@ extern "C" fn scheduler_irq_handler(frame: usize) -> usize {
     // SAFETY: NASM normalized both entry paths to the checked frame layout.
     let vector = unsafe { (*(frame as *const Frame)).vector };
     let tick = match vector {
-        32 => Some(crate::platform::pc_timer_event()),
+        32 => {
+            let result = crate::timer::irq();
+            out(0x20, 0x20);
+            match result {
+                Some(t) => Some(t),
+                None => return frame,
+            }
+        }
         48 => None,
         _ => unreachable!(),
     };

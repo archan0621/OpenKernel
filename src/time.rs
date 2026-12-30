@@ -37,6 +37,14 @@ pub fn tick() -> u64 {
     unsafe { (*(&raw mut CLOCK)).event() }
 }
 #[cfg(not(test))]
+pub fn advance(n: u64) -> u32 {
+    // SAFETY: sole non-nested timer interrupt writer on this CPU.
+    unsafe {
+        CLOCK.0 = CLOCK.0.saturating_add(n);
+        CLOCK.0 as u32
+    }
+}
+#[cfg(not(test))]
 pub fn irq_millis() -> u64 {
     // SAFETY: masking local interrupts excludes the only writer.
     crate::platform::critical(|| unsafe { (*(&raw const CLOCK)).elapsed() })

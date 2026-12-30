@@ -14,7 +14,6 @@ extern "C" fn arm_switch(frame: usize) -> usize {
 
 pub fn start() {
     RUNNING.store(true, Ordering::Release);
-    arm_timer();
 }
 
 pub unsafe fn initial(top: *mut u8, start: extern "C" fn()) -> usize {
@@ -100,12 +99,17 @@ extern "C" fn arm_irq(frame: usize) -> usize {
         return frame;
     }
     assert_eq!(ack & 1023, 30);
-    arm_timer();
+    let running = RUNNING.load(Ordering::Acquire);
+    let tick = if running {
+        crate::timer::irq()
+    } else {
+        arm_timer();
+        Some(time::tick() as u32)
+    };
     put(CPU + 16, ack);
-    let ticks = time::tick();
     assert_eq!(frame % 16, 0);
-    if RUNNING.load(Ordering::Acquire) {
-        crate::scheduler::schedule(frame, Some(ticks as u32))
+    if let Some(now) = tick.filter(|_| running) {
+        crate::scheduler::schedule(frame, Some(now))
     } else {
         frame
     }

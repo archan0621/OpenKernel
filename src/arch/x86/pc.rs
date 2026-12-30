@@ -92,19 +92,36 @@ mod hw {
         out(0x40, divisor as u8);
         out(0x40, (divisor >> 8) as u8);
     }
-    pub fn pc_timer_event() -> u32 {
-        out(0x20, 0x20);
-        let tick = crate::time::tick();
-        if tick == 1 {
-            assert_eq!(crate::time::ticks(), 1);
+    pub fn program(w: crate::shot::Write) {
+        use crate::shot::Write;
+        match w {
+            Write::Off => out(0x43, 0x30),
+            Write::Relative(n) => {
+                assert!((2..=65536).contains(&n));
+                out(0x43, 0x30);
+                out(0x40, n as u8);
+                out(0x40, (n >> 8) as u8);
+            }
+            _ => unreachable!(),
         }
-        tick as u32
     }
     pub fn cpu_idle() {
         // SAFETY: IF is enabled by contract on return. STI defers IRQs
         // through HLT so a pending event cannot slip between them.
         unsafe {
             asm!("cli; sti; hlt");
+        }
+    }
+    #[cfg(feature = "timer-test")]
+    pub fn probe_window() {
+        // SAFETY: boot probe owns IF, no timer borrows survive the window.
+        unsafe { asm!("sti", "nop", "nop", "cli") }
+    }
+    #[cfg(feature = "timer-test")]
+    pub fn probe_idle() {
+        // SAFETY: test owner enters masked. STI covers HLT; return masked.
+        unsafe {
+            asm!("sti", "hlt", "cli");
         }
     }
     use core::arch::asm;

@@ -169,6 +169,7 @@ pub fn schedule(frame: usize, tick: Option<u32>) -> usize {
     // SAFETY: both entry paths mask IRQs. No task is freed during switching;
     // the returned context belongs to a live task or the static idle task.
     with(|s| unsafe {
+        let elapsed = tick.map_or(0, |now| now.wrapping_sub(s.now));
         if let Some(now) = tick {
             s.now = now;
             let mut pending = Queue::new();
@@ -189,8 +190,8 @@ pub fn schedule(frame: usize, tick: Option<u32>) -> usize {
         let idle = task_get_kernel_task();
         assert_eq!((*idle).state == State::Running, old == idle);
         assert!(!(*idle).queued);
-        if tick.is_some() && old != idle && (*old).left > 1 {
-            (*old).left -= 1;
+        if tick.is_some() && old != idle && (*old).left > elapsed {
+            (*old).left -= elapsed;
             return frame;
         }
         (*old).context = frame;

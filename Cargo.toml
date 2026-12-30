@@ -10,6 +10,8 @@ crate-type = ["staticlib"]
 clock-compare = []
 clock-d = []
 clock-bd = []
+timer-test = []
+timer-stats = ["timer-test"]
 
 [profile.release]
 panic = "abort"

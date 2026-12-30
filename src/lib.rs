@@ -12,8 +12,12 @@ pub mod heap;
 #[path = "arch/arm64/virt.rs"]
 mod platform;
 mod scheduler;
+pub mod shot;
 mod task;
 pub mod time;
+mod timer;
+#[cfg(feature = "timer-test")]
+mod timer_test;
 #[cfg(target_arch = "aarch64")]
 #[path = "arch/arm64/traps.rs"]
 mod traps;
@@ -122,6 +126,11 @@ fn check_heap() {
 }
 
 fn run(mode: u32) -> ! {
+    #[cfg(feature = "timer-test")]
+    if mode >= 7 {
+        timer_test::run(mode);
+    }
+    timer::start();
     if mode == 1 {
         clock::probe();
     }
