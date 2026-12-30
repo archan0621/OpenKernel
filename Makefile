@@ -103,3 +103,13 @@ clock-compare-bd: unit
 
 rebuild: clean
 	$(MAKE) all
+
+.PHONY: timer-verify timer-compare timer-report timer-help
+timer-verify:
+	python3 -B tests/timers.py verify $(TIMER_ARCH)
+timer-compare:
+	python3 -B tests/timers.py compare
+timer-report:
+	python3 -B tests/timers.py report
+timer-help:
+	@echo "timer-verify: host oracle and IRQ smoke; timer-compare: two clean campaigns; timer-report: offline paired analysis"
