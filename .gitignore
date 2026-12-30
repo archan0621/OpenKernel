@@ -1,6 +1,7 @@
 target/*
 
 build/*
+/timer-results/
 
 .idea/*
 
