@@ -1,5 +1,6 @@
 """Repeat the already built mode-1 images and preserve all serial traces."""
 import shutil
+import sys
 from pathlib import Path
 from qemu import run
 
@@ -10,6 +11,8 @@ for arch, image, mode, ram in [
     ("arm64", "build/arm64/test/kernel.bin", "arm", 128),
     ("arm64", "build/arm64/test/kernel.bin", "arm", 64),
 ]:
+    if sys.argv[1:] and arch not in sys.argv[1:]:
+        continue
     image = Path(image)
     for i in range(10):
         try:

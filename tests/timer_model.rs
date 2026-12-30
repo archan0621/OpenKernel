@@ -166,6 +166,21 @@ fn boundaries(cell: u8, native: bool) {
     }
 }
 fn main() {
+    // The same independent predicates must reject deliberately wrong fixtures.
+    let valid = |rate: u128, delay: u128, ticks: u128| {
+        ticks * 1_000_000_000 >= rate * delay
+            && (ticks == 0 || (ticks - 1) * 1_000_000_000 < rate * delay)
+    };
+    assert!(!valid(24_000_000, 42, 1));
+    for rate in [1_193_182, 24_000_000, 62_500_000, 100_000_000] {
+        for delay in [0, 1, 15, 16, 17, 41, 42, 999_999_999, u64::MAX - 1] {
+            assert!(valid(
+                rate as u128,
+                delay as u128,
+                ceil(delay, rate, NS) as u128
+            ));
+        }
+    }
     for native in [false, true] {
         for cell in 0..9 {
             boundaries(cell, native);

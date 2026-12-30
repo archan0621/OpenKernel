@@ -35,6 +35,8 @@ def block(data):
         late = [dispatch-target for target, _, dispatch in single["samples"]]
         phase = [dispatch-target for target, _, dispatch in periodic["samples"]]
         cells[key] = dict(pos=pos, cost=families, off=max(x["off"] for x in all_jobs)*unit,
+                          entry=[entry-target for target,entry,_ in single["samples"]],
+                          logical=sum(x["n"] for x in c["live"]),
                           late=late, phase=phase, drift=phase[-1]-phase[0],
                           p99=pct(late,.99), sparse=c["sparse"], checkpoints=c["checkpoints"],
                           **{k:sum(x[k] for x in all_jobs) for k in ("programs","writes","reads","irq")},
@@ -54,7 +56,13 @@ def analyze(folder, arch, campaign):
     for i in range(10):
         gains = [100*(1-geometric_mean(a/b for a,b in zip(x[i]["cost"],x[4]["cost"]))) for x in blocks]
         late = [v for x in blocks for v in x[i]["late"]]
+        entries = [v for x in blocks for v in x[i]["entry"]]
         row = dict(cell=i, gains=gains, gain=median(gains), ci=interval(gains),
+                   irq_entry_ns=[median(entries),pct(entries,.95),pct(entries,.99),max(entries)],
+                   logical=sum(x[i]["logical"] for x in blocks),
+                   backend_ns=median(d["backend128"]*1e9/d["hz"]/128 for d in raw),
+                   order_half_gain=[median([g for g,b in zip(gains,blocks) if (b[i]["pos"]<5)==first] or [0])
+                                    for first in (True,False)],
                    wins=sum(g>0 for g in gains), resolution=resolution,
                    families=[median(x[i]["cost"][j] for x in blocks) for j in range(5)],
                    count=len(late), latency=[median(late),pct(late,.95),pct(late,.99),max(late)],
@@ -98,6 +106,8 @@ def report(root):
                             timing_only=candidate if second["primary"] and not second["risk"] else 4)
         for k,rows in enumerate(runs):
             lines += [f"## {arch} campaign {k+1}", "",
+                      f"Backend relative write {rows[0]['backend_ns']:.1f} ns. "
+                      "Single includes four mutations and dispatch. Latency is per expiry.", "",
                       f"B1 noise {rows[0]['noise']:.2f}%, read {rows[0]['resolution']:.1f} ns.", "",
                       "cell|gain % [95%]|wins|single/ordered/mixed/burst/period|p50/p95/p99/max|off max|reads/programs/writes|IRQ/sparse/retry|phase drift|risk",
                       "|".join(["---"]*10)]

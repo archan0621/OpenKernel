@@ -48,7 +48,10 @@ CPU load and 1,024 transfers between two producers and two consumers.
 The latter records messages by dequeue position, not console order.
 STATS excludes these probes and samples timer events, switches, wakeups, transitions to idle and
 channel wakes at dequeue 40; exact interleaving is not a contract.
-The 100 Hz tick preserves the ten-tick quantum. Heap capacity is 256 KiB
+The 100 Hz tick preserves the ten-tick quantum. A phase-locked
+[one-shot timer](TIMER.md) provides it on PC with HPET and on virt.
+Idle is still periodic. Run `make timer-help` for verification commands.
+Heap capacity is 256 KiB
 and 256 live spans. Yield, sleep, channel waits and exit switch via
 INT 48 or SVC 0 without acknowledging a timer or charging a tick.
 Only the idle task waits for an interrupt when no work is ready.
